@@ -35,6 +35,7 @@ export interface ApiProductCategory {
   id: string;
   name: string;
   slug: string;
+  hsCode?: string | null;
 }
 
 export interface ApiProductAdditionalCategory {
@@ -56,12 +57,13 @@ export interface ApiProduct {
   tags: string[];
   materials: string | string[];
   dimensions: string | null;
-  weight: number | null;
+  weight: string | number | null;
   fulfilmentMode?: FulfilmentMode;
   lengthCm?: string | number | null;
   widthCm?: string | number | null;
   heightCm?: string | number | null;
   hsCode?: string | null;
+  internationalShipping?: boolean;
   images: ApiProductImage[];
   variants?: ApiProductVariant[];
   artisan: ApiProductArtisan;
