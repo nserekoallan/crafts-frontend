@@ -1,19 +1,24 @@
 'use client';
 
 import { useCallback, useState } from 'react';
-import { ArrowLeft, CreditCard, Landmark, Phone, Wifi } from 'lucide-react';
+import { ArrowLeft, CreditCard, Phone } from 'lucide-react';
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
-export type PaymentMethod = 'mobile_money' | 'card' | 'bank_transfer' | 'ussd';
+export type PaymentMethod = 'mobile_money' | 'card';
+
+/** How mobile money is paid: Pesapal's hosted page (default), or a DusuPay prompt on the phone. */
+export type MobileMoneyChannel = 'pesapal' | 'dusupay';
 
 export interface PaymentSelection {
   method: PaymentMethod;
-  /** DusuPay provider code e.g. "mtn_ug", "airtel_ug". Set for mobile money. */
+  /** Mobile money only. Absent means 'pesapal'. */
+  channel?: MobileMoneyChannel;
+  /** DusuPay provider code e.g. "mtn_ug", "airtel_ug". Set only when channel is 'dusupay'. */
   providerCode?: string;
-  /** International phone number without +. Required for mobile money. */
+  /** International phone number without +. Required when channel is 'dusupay'. */
   msisdn?: string;
 }
 
@@ -26,6 +31,19 @@ interface PaymentStepProps {
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
+
+const MOBILE_MONEY_CHANNELS: { id: MobileMoneyChannel; label: string; description: string }[] = [
+  {
+    id: 'pesapal',
+    label: 'Pesapal checkout',
+    description: 'Choose MTN or Airtel on Pesapal’s secure page. No phone number needed here.',
+  },
+  {
+    id: 'dusupay',
+    label: 'Prompt on my phone',
+    description: 'A payment prompt is sent straight to your phone.',
+  },
+];
 
 const MOBILE_MONEY_PROVIDERS = [
   { code: 'mtn_ug', label: 'MTN MoMo', prefix: '256', hint: '256 77X XXX XXX' },
@@ -40,22 +58,25 @@ const MOBILE_MONEY_PROVIDERS = [
 
 export function PaymentStep({ initial, onContinue, onBack }: PaymentStepProps) {
   const [method, setMethod] = useState<PaymentMethod>(initial.method);
+  const [channel, setChannel] = useState<MobileMoneyChannel>(initial.channel ?? 'pesapal');
   const [providerCode, setProviderCode] = useState(initial.providerCode ?? 'mtn_ug');
   const [msisdn, setMsisdn] = useState(initial.msisdn ?? '');
   const [phoneError, setPhoneError] = useState('');
 
   const handleContinue = useCallback(() => {
-    if (method === 'mobile_money') {
+    if (method === 'mobile_money' && channel === 'dusupay') {
       const digits = msisdn.replace(/\D/g, '');
       if (digits.length < 10 || digits.length > 15) {
         setPhoneError('Enter a valid phone number (10–15 digits, no + prefix)');
         return;
       }
-      onContinue({ method, providerCode, msisdn: digits });
+      onContinue({ method, channel, providerCode, msisdn: digits });
+    } else if (method === 'mobile_money') {
+      onContinue({ method, channel });
     } else {
       onContinue({ method });
     }
-  }, [method, providerCode, msisdn, onContinue]);
+  }, [method, channel, providerCode, msisdn, onContinue]);
 
   const handleMethodChange = (m: PaymentMethod) => {
     setMethod(m);
@@ -82,20 +103,8 @@ export function PaymentStep({ initial, onContinue, onBack }: PaymentStepProps) {
           {
             id: 'card' as PaymentMethod,
             label: 'Debit / Credit Card',
-            description: 'Visa, Mastercard via Paystack',
+            description: 'Visa, Mastercard via Pesapal',
             icon: <CreditCard className="h-5 w-5" />,
-          },
-          {
-            id: 'bank_transfer' as PaymentMethod,
-            label: 'Bank Transfer',
-            description: 'Direct bank payment via Flutterwave',
-            icon: <Landmark className="h-5 w-5" />,
-          },
-          {
-            id: 'ussd' as PaymentMethod,
-            label: 'USSD',
-            description: 'Pay via USSD code',
-            icon: <Wifi className="h-5 w-5" />,
           },
         ].map((option) => (
           <button
@@ -137,56 +146,90 @@ export function PaymentStep({ initial, onContinue, onBack }: PaymentStepProps) {
         ))}
       </div>
 
-      {/* Mobile money sub-fields */}
+      {/* Mobile money: how to pay */}
       {method === 'mobile_money' && (
         <div className="rounded-xl border border-border-dark bg-bg-elevated p-4 space-y-4">
           <p className="text-xs font-semibold uppercase tracking-wider text-text-tertiary">
-            Mobile Money Details
+            How would you like to pay?
           </p>
 
-          {/* Provider selector */}
-          <div className="grid grid-cols-2 gap-2">
-            {MOBILE_MONEY_PROVIDERS.map((p) => (
+          <div role="radiogroup" aria-label="Mobile money payment channel" className="space-y-2">
+            {MOBILE_MONEY_CHANNELS.map((c) => (
               <button
-                key={p.code}
+                key={c.id}
                 type="button"
-                onClick={() => setProviderCode(p.code)}
-                className={`rounded-lg border px-3 py-2.5 text-left transition-colors ${
-                  providerCode === p.code
-                    ? 'border-gold bg-gold/10 text-gold'
-                    : 'border-border-dark text-text-secondary hover:border-border-dark-hover'
+                role="radio"
+                aria-checked={channel === c.id}
+                onClick={() => {
+                  setChannel(c.id);
+                  setPhoneError('');
+                }}
+                className={`w-full rounded-lg border px-3 py-2.5 text-left transition-colors ${
+                  channel === c.id
+                    ? 'border-gold bg-gold/10'
+                    : 'border-border-dark hover:border-border-dark-hover'
                 }`}
               >
-                <span className="block text-sm font-semibold">{p.label}</span>
-                <span className="block text-[11px] text-text-tertiary">{p.hint}</span>
+                <span
+                  className={`block text-sm font-semibold ${
+                    channel === c.id ? 'text-gold' : 'text-text-secondary'
+                  }`}
+                >
+                  {c.label}
+                </span>
+                <span className="block text-[11px] text-text-tertiary">{c.description}</span>
               </button>
             ))}
           </div>
 
-          {/* Phone number */}
-          <div>
-            <label className="block text-xs font-medium text-text-secondary mb-1.5">
-              Phone Number
-            </label>
-            <input
-              type="tel"
-              value={msisdn}
-              onChange={(e) => {
-                setMsisdn(e.target.value.replace(/[^\d]/g, ''));
-                setPhoneError('');
-              }}
-              placeholder={
-                MOBILE_MONEY_PROVIDERS.find((p) => p.code === providerCode)?.hint ?? '256XXXXXXXXX'
-              }
-              className={`w-full rounded-xl border px-4 py-3 text-sm bg-bg-surface text-text-primary placeholder-text-tertiary focus:outline-none focus:ring-2 focus:ring-gold/30 transition-colors ${
-                phoneError ? 'border-error' : 'border-border-dark focus:border-gold'
-              }`}
-            />
-            {phoneError && <p className="mt-1 text-xs text-error">{phoneError}</p>}
-            <p className="mt-1 text-xs text-text-tertiary">
-              Enter number without + prefix. You will receive a payment prompt on your phone.
-            </p>
-          </div>
+          {channel === 'dusupay' && (
+            <>
+              {/* Provider selector */}
+              <div className="grid grid-cols-2 gap-2">
+                {MOBILE_MONEY_PROVIDERS.map((p) => (
+                  <button
+                    key={p.code}
+                    type="button"
+                    onClick={() => setProviderCode(p.code)}
+                    className={`rounded-lg border px-3 py-2.5 text-left transition-colors ${
+                      providerCode === p.code
+                        ? 'border-gold bg-gold/10 text-gold'
+                        : 'border-border-dark text-text-secondary hover:border-border-dark-hover'
+                    }`}
+                  >
+                    <span className="block text-sm font-semibold">{p.label}</span>
+                    <span className="block text-[11px] text-text-tertiary">{p.hint}</span>
+                  </button>
+                ))}
+              </div>
+
+              {/* Phone number */}
+              <div>
+                <label className="block text-xs font-medium text-text-secondary mb-1.5">
+                  Phone Number
+                </label>
+                <input
+                  type="tel"
+                  value={msisdn}
+                  onChange={(e) => {
+                    setMsisdn(e.target.value.replace(/[^\d]/g, ''));
+                    setPhoneError('');
+                  }}
+                  placeholder={
+                    MOBILE_MONEY_PROVIDERS.find((p) => p.code === providerCode)?.hint ??
+                    '256XXXXXXXXX'
+                  }
+                  className={`w-full rounded-xl border px-4 py-3 text-sm bg-bg-surface text-text-primary placeholder-text-tertiary focus:outline-none focus:ring-2 focus:ring-gold/30 transition-colors ${
+                    phoneError ? 'border-error' : 'border-border-dark focus:border-gold'
+                  }`}
+                />
+                {phoneError && <p className="mt-1 text-xs text-error">{phoneError}</p>}
+                <p className="mt-1 text-xs text-text-tertiary">
+                  Enter number without + prefix. You will receive a payment prompt on your phone.
+                </p>
+              </div>
+            </>
+          )}
         </div>
       )}
 
