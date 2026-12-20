@@ -267,8 +267,8 @@ export function HandoverTab() {
 
       <Dialog open={confirmOpen} onClose={() => setConfirmOpen(false)} title="Confirm handover">
         <p className="mt-3 text-sm text-text-secondary">
-          Have these {selected.size} parcel{selected.size === 1 ? '' : 's'} been physically handed to the
-          Boxleo driver?
+          {selected.size === 1 ? 'Has this parcel' : `Have these ${selected.size} parcels`} been physically
+          handed to the Boxleo driver?
         </p>
         <p className="mt-2 text-xs text-text-tertiary">
           Confirming sends the orders to Boxleo. Boxleo cannot cancel them from our side.

@@ -465,7 +465,7 @@ export function EditProductDialog({ product, open, onClose, isAdmin = false }: P
                     id={id}
                     type="number"
                     min="0.01"
-                    step="0.1"
+                    step="0.01"
                     value={value}
                     onChange={(e) => setValue(e.target.value)}
                     className="mt-1"

@@ -97,7 +97,7 @@ export function AttentionTab() {
         </div>
       )}
 
-      <Section title="Boxleo orders that could not be sent" count={data.failedOrders.length}>
+      <Section title="Boxleo orders with an error" count={data.failedOrders.length}>
         <OrderRows
           rows={data.failedOrders}
           onRetry={retry}
