@@ -6,6 +6,7 @@ import { Search, X, CheckSquare } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { EditProductDialog } from '@/components/dashboard/edit-product-dialog';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { useCurrency } from '@/lib/currency';
@@ -107,6 +108,7 @@ export default function AdminProductsPage() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [rejectTarget, setRejectTarget] = useState<ApiProduct | null>(null);
   const [suspendTarget, setSuspendTarget] = useState<ApiProduct | null>(null);
+  const [editTarget, setEditTarget] = useState<ApiProduct | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkReasonOpen, setBulkReasonOpen] = useState<'reject' | 'suspend' | null>(null);
 
@@ -192,6 +194,12 @@ export default function AdminProductsPage() {
 
     return (
       <div className="flex items-center justify-end gap-2">
+        <button
+          onClick={() => setEditTarget(product)}
+          className="rounded px-3 py-1 text-xs font-medium bg-white/[0.06] text-text-secondary hover:bg-white/[0.1] transition-colors"
+        >
+          Edit
+        </button>
         {isPendingQC && (
           <>
             <button
@@ -242,6 +250,16 @@ export default function AdminProductsPage() {
           isPending={isBulkPending}
           onConfirm={(reason) => bulkAction({ action: bulkReasonOpen, reason })}
           onCancel={() => setBulkReasonOpen(null)}
+        />
+      )}
+
+      {editTarget && (
+        <EditProductDialog
+          key={editTarget.id}
+          product={editTarget}
+          open
+          isAdmin
+          onClose={() => setEditTarget(null)}
         />
       )}
 

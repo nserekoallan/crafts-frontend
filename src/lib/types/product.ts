@@ -4,6 +4,8 @@ import type { Product, StockStatus } from '@/lib/mock-data';
 // API Response Types
 // ---------------------------------------------------------------------------
 
+export type FulfilmentMode = 'ARTISAN' | 'BOXLEO_WAREHOUSE';
+
 export interface ApiProductImage {
   id: string;
   url: string;
@@ -55,6 +57,14 @@ export interface ApiProduct {
   materials: string | string[];
   dimensions: string | null;
   weight: number | null;
+  fulfilmentMode?: FulfilmentMode;
+  boxleoSku?: string | null;
+  boxleoSyncedAt?: string | null;
+  boxleoSyncError?: string | null;
+  lengthCm?: string | number | null;
+  widthCm?: string | number | null;
+  heightCm?: string | number | null;
+  hsCode?: string | null;
   images: ApiProductImage[];
   variants?: ApiProductVariant[];
   artisan: ApiProductArtisan;

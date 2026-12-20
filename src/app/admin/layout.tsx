@@ -48,6 +48,7 @@ const ADMIN_LINKS = [
   { href: '/admin/collections', label: 'Collections', icon: Layers },
   { href: '/admin/videos', label: 'Videos', icon: Video },
   { href: '/admin/orders', label: 'Orders', icon: ShoppingCart },
+  { href: '/admin/fulfilment', label: 'Fulfilment', icon: Truck },
   { href: '/admin/qc', label: 'QC Queue', icon: ClipboardCheck },
   { href: '/admin/featured', label: 'Featured', icon: Sparkles },
   { href: '/admin/payouts', label: 'Payouts', icon: Wallet },

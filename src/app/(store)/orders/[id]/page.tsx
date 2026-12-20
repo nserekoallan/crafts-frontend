@@ -492,6 +492,11 @@ export default function OrderDetailPage() {
       {order.trackingNumber && (
         <div className="mt-4 rounded-xl border border-hunter-green/20 bg-hunter-green/10 p-5">
           <p className="font-semibold text-text-primary">Your package is on the way</p>
+          {order.trackingCarrier === 'Boxleo' && (
+            <p className="mt-1 text-sm text-text-secondary">
+              Delivered by Boxleo · they&apos;ll call before delivery
+            </p>
+          )}
           <div className="mt-3 flex flex-wrap items-center gap-4 text-sm">
             {order.trackingCarrier && (
               <span className="text-text-secondary">

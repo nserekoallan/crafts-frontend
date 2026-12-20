@@ -57,10 +57,24 @@ interface Payment {
   amount: number;
 }
 
+type FulfilmentRoute = 'BOXLEO_DIRECT' | 'HUB_BOXLEO' | 'HUB_DHL';
+
+interface BoxleoOrderRow {
+  id: string;
+  kind: 'DIRECT' | 'RECALL' | 'PARCEL';
+  orderNo: string;
+  boxleoOrderId: string | null;
+  status: string | null;
+  lastError: string | null;
+  submittedAt: string | null;
+}
+
 interface OrderDetail {
   id: string;
   orderNumber: string;
   status: OrderStatus;
+  fulfilmentRoute?: FulfilmentRoute | null;
+  boxleoOrders?: BoxleoOrderRow[];
   subtotal: number;
   shippingCost: number;
   total: number;
@@ -114,13 +128,25 @@ const STATUS_ORDER: OrderStatus[] = [
 
 const NEXT_STATUSES: Record<string, string[]> = {
   PENDING: ['PAID', 'CANCELLED'],
-  PAID: ['PROCESSING', 'CANCELLED'],
+  PAID: ['PROCESSING', 'SHIPPED', 'CANCELLED'],
   PROCESSING: ['QC_PASSED', 'CANCELLED'],
   QC_PASSED: ['SHIPPED', 'CANCELLED'],
   SHIPPED: ['DELIVERED'],
   DELIVERED: [],
   CANCELLED: [],
   REFUNDED: [],
+};
+
+const ROUTE_LABEL: Record<FulfilmentRoute, string> = {
+  BOXLEO_DIRECT: 'Boxleo delivers from the warehouse',
+  HUB_BOXLEO: 'Consolidated at the hub, then Boxleo',
+  HUB_DHL: 'Consolidated at the hub, then DHL',
+};
+
+const BOXLEO_KIND_LABEL: Record<BoxleoOrderRow['kind'], string> = {
+  DIRECT: 'Delivery to customer',
+  RECALL: 'Stock recall to hub',
+  PARCEL: 'Hub parcel to customer',
 };
 
 const QC_STATUS_COLORS: Record<string, string> = {
@@ -293,10 +319,12 @@ function StatusStrip({
   orderId: string;
 }) {
   const queryClient = useQueryClient();
+  const [boxleoWarning, setBoxleoWarning] = useState<string | null>(null);
   const { mutate: updateStatus, isPending } = useMutation({
     mutationFn: (status: string) =>
-      api.patch(`/orders/${orderId}/status`, { status }),
-    onSuccess: () => {
+      api.patch<{ data: { boxleoWarning?: string } }>(`/orders/${orderId}/status`, { status }),
+    onSuccess: (response) => {
+      setBoxleoWarning(response?.data?.boxleoWarning ?? null);
       queryClient.invalidateQueries({ queryKey: ['admin', 'order', orderId] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'orders'] });
     },
@@ -309,6 +337,15 @@ function StatusStrip({
   return (
     <div className="rounded-xl border border-border-dark bg-bg-elevated p-5">
       <h3 className="mb-4 text-sm font-semibold text-text-secondary">Order Status</h3>
+
+      {boxleoWarning && (
+        <div
+          role="alert"
+          className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm font-medium text-amber-300"
+        >
+          {boxleoWarning}. Boxleo cannot be cancelled from here.
+        </div>
+      )}
 
       {isTerminal ? (
         <div className="rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm font-medium text-red-400">
@@ -456,6 +493,69 @@ function QCSection({ items }: { items: OrderItem[] }) {
           );
         })}
       </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Fulfilment card
+// ---------------------------------------------------------------------------
+
+function FulfilmentCard({ order }: { order: OrderDetail }) {
+  const queryClient = useQueryClient();
+  const rows = order.boxleoOrders ?? [];
+
+  const { mutate: retry, variables: retryingId, isPending, error } = useMutation({
+    mutationFn: (rowId: string) => api.post(`/admin/fulfilment/boxleo-orders/${rowId}/retry`),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['admin', 'order', order.id] }),
+  });
+
+  if (!order.fulfilmentRoute && rows.length === 0) return null;
+
+  return (
+    <div className="rounded-xl border border-border-dark bg-bg-elevated p-5">
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <h3 className="text-sm font-semibold text-text-secondary">Fulfilment</h3>
+        {order.fulfilmentRoute && (
+          <Badge variant="processing">{ROUTE_LABEL[order.fulfilmentRoute]}</Badge>
+        )}
+      </div>
+
+      {rows.length > 0 && (
+        <ul className="divide-y divide-border-dark">
+          {rows.map((row) => (
+            <li key={row.id} className="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
+              <div className="min-w-0 text-sm">
+                <p className="font-medium text-text-primary">
+                  {BOXLEO_KIND_LABEL[row.kind]}
+                  <span className="ml-2 font-mono text-xs text-text-tertiary">{row.orderNo}</span>
+                </p>
+                <p className="mt-0.5 text-xs text-text-tertiary">
+                  {row.submittedAt
+                    ? `Sent to Boxleo ${new Date(row.submittedAt).toLocaleString()}`
+                    : 'Not sent to Boxleo yet'}
+                  {row.status ? ` · Boxleo status: ${row.status}` : ''}
+                </p>
+                {row.lastError && <p className="mt-1 text-sm text-red-400">{row.lastError}</p>}
+              </div>
+              {!row.submittedAt && (
+                <button
+                  disabled={isPending && retryingId === row.id}
+                  onClick={() => retry(row.id)}
+                  className="rounded-lg bg-hunter-green/10 px-3 py-1.5 text-xs font-semibold text-hunter-green transition-colors hover:bg-hunter-green/20 disabled:opacity-50"
+                >
+                  {isPending && retryingId === row.id ? 'Retrying…' : 'Retry'}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {error && (
+        <p role="alert" className="mt-3 rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-2 text-sm text-red-400">
+          {error instanceof Error ? error.message : 'Retry failed'}
+        </p>
+      )}
     </div>
   );
 }
@@ -845,6 +945,9 @@ export default function AdminOrderDetailPage() {
           </div>
         </div>
       )}
+
+      {/* Fulfilment route and Boxleo orders */}
+      <FulfilmentCard order={order} />
 
       {/* Tracking information */}
       <TrackingCard order={order} />
