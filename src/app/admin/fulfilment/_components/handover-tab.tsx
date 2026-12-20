@@ -20,6 +20,7 @@ const MAX_HANDOVER_BATCH = 150;
 const PRINT_ONLY_MANIFEST = `
   @media print {
     body.printing-manifest > *:not(#handover-manifest) { display: none !important; }
+    body.printing-manifest #handover-manifest { display: block !important; }
     #handover-manifest { color: #000; background: #fff; padding: 24px; font-family: sans-serif; }
     #handover-manifest table { width: 100%; border-collapse: collapse; }
     #handover-manifest th, #handover-manifest td { border: 1px solid #000; padding: 6px; text-align: left; }
@@ -31,6 +32,7 @@ const MANIFEST_HEADERS = ['Order #', 'Customer', 'City', 'Phone', 'Parcel label'
 function buildManifest(rows: HandoverQueueItem[]): HTMLElement {
   const root = document.createElement('div');
   root.id = 'handover-manifest';
+  root.style.display = 'none'; // shown only by the print rule above
 
   const title = document.createElement('h1');
   title.textContent = 'Craft Continent to Boxleo: handover manifest';
@@ -62,6 +64,7 @@ function buildManifest(rows: HandoverQueueItem[]): HTMLElement {
 }
 
 function printManifest(rows: HandoverQueueItem[]): void {
+  document.getElementById('handover-manifest')?.remove();
   const manifest = buildManifest(rows);
   const cleanup = () => {
     manifest.remove();
