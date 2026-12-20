@@ -334,10 +334,13 @@ function StatusStrip({
 
   const currentIndex = STATUS_ORDER.indexOf(currentStatus);
   const isTerminal = currentStatus === 'CANCELLED' || currentStatus === 'REFUNDED';
-  // PAID to SHIPPED skips hub QC, so it is only offered for orders Boxleo delivers from stock.
-  const nextStatuses = (NEXT_STATUSES[currentStatus] ?? []).filter(
-    (s) => !(currentStatus === 'PAID' && s === 'SHIPPED' && fulfilmentRoute !== 'BOXLEO_DIRECT'),
-  );
+  // Direct orders skip hub QC: PAID to SHIPPED is only offered for them, and they never move to
+  // PROCESSING by hand because Boxleo's status drives them on.
+  const isDirect = fulfilmentRoute === 'BOXLEO_DIRECT';
+  const nextStatuses = (NEXT_STATUSES[currentStatus] ?? []).filter((s) => {
+    if (currentStatus !== 'PAID') return true;
+    return s === 'SHIPPED' ? isDirect : !(isDirect && s === 'PROCESSING');
+  });
 
   return (
     <div className="rounded-xl border border-border-dark bg-bg-elevated p-5">
