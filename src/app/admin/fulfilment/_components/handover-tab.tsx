@@ -10,46 +10,68 @@ import { errorMessage, type HandoverQueueItem, type HandoverResult } from './typ
 
 const QUEUE_KEY = ['admin', 'fulfilment', 'handover-queue'];
 
-/** Visible only when printing: everything else on the page is hidden. */
+const MAX_HANDOVER_BATCH = 150;
+
+/**
+ * The manifest is built into <body> only for the moment of printing, and the `printing-manifest`
+ * class hides every other body child with display:none, so no blank pages follow it. Plain Ctrl+P
+ * is unaffected. Cells use textContent, so customer-supplied text can never inject markup.
+ */
 const PRINT_ONLY_MANIFEST = `
   @media print {
-    body * { visibility: hidden; }
-    #handover-manifest, #handover-manifest * { visibility: visible; }
-    #handover-manifest { position: absolute; left: 0; top: 0; width: 100%; color: #000; background: #fff; padding: 24px; }
+    body.printing-manifest > *:not(#handover-manifest) { display: none !important; }
+    #handover-manifest { color: #000; background: #fff; padding: 24px; font-family: sans-serif; }
+    #handover-manifest table { width: 100%; border-collapse: collapse; }
+    #handover-manifest th, #handover-manifest td { border: 1px solid #000; padding: 6px; text-align: left; }
   }
 `;
 
-function Manifest({ rows }: { rows: HandoverQueueItem[] }) {
-  return (
-    <div id="handover-manifest" className="hidden print:block">
-      <h1 style={{ fontSize: 20, fontWeight: 700 }}>Craft Continent to Boxleo: handover manifest</h1>
-      <p style={{ marginBottom: 12 }}>{new Date().toLocaleString()}</p>
-      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-        <thead>
-          <tr>
-            {['Order #', 'Customer', 'City', 'Phone', 'Parcel label', 'Boxleo signature'].map((h) => (
-              <th key={h} style={{ border: '1px solid #000', padding: 6, textAlign: 'left' }}>
-                {h}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.orderId}>
-              <td style={{ border: '1px solid #000', padding: 6 }}>{r.orderNumber}</td>
-              <td style={{ border: '1px solid #000', padding: 6 }}>{r.customerName}</td>
-              <td style={{ border: '1px solid #000', padding: 6 }}>{r.city ?? ''}</td>
-              <td style={{ border: '1px solid #000', padding: 6 }}>{r.phone ?? ''}</td>
-              <td style={{ border: '1px solid #000', padding: 6, fontFamily: 'monospace' }}>{r.parcelLabel}</td>
-              <td style={{ border: '1px solid #000', padding: 6, width: 160 }} />
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <p style={{ marginTop: 32 }}>Hub staff: ____________________ &nbsp;&nbsp; Boxleo driver: ____________________</p>
-    </div>
-  );
+const MANIFEST_HEADERS = ['Order #', 'Customer', 'City', 'Phone', 'Parcel label', 'Boxleo signature'];
+
+function buildManifest(rows: HandoverQueueItem[]): HTMLElement {
+  const root = document.createElement('div');
+  root.id = 'handover-manifest';
+
+  const title = document.createElement('h1');
+  title.textContent = 'Craft Continent to Boxleo: handover manifest';
+  title.style.fontSize = '20px';
+  const printedAt = document.createElement('p');
+  printedAt.textContent = new Date().toLocaleString();
+
+  const table = document.createElement('table');
+  const headRow = table.createTHead().insertRow();
+  MANIFEST_HEADERS.forEach((h) => {
+    const th = document.createElement('th');
+    th.textContent = h;
+    headRow.appendChild(th);
+  });
+  const body = table.createTBody();
+  rows.forEach((r) => {
+    const tr = body.insertRow();
+    [r.orderNumber, r.customerName, r.city ?? '', r.phone ?? '', r.parcelLabel, ''].forEach((text) => {
+      tr.insertCell().textContent = text;
+    });
+  });
+
+  const signatures = document.createElement('p');
+  signatures.textContent = 'Hub staff: ____________________    Boxleo driver: ____________________';
+  signatures.style.marginTop = '32px';
+
+  root.append(title, printedAt, table, signatures);
+  return root;
+}
+
+function printManifest(rows: HandoverQueueItem[]): void {
+  const manifest = buildManifest(rows);
+  const cleanup = () => {
+    manifest.remove();
+    document.body.classList.remove('printing-manifest');
+    window.removeEventListener('afterprint', cleanup);
+  };
+  document.body.appendChild(manifest);
+  document.body.classList.add('printing-manifest');
+  window.addEventListener('afterprint', cleanup);
+  window.print();
 }
 
 export function HandoverTab() {
@@ -58,7 +80,6 @@ export function HandoverTab() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [results, setResults] = useState<HandoverResult[] | null>(null);
   const [handedOver, setHandedOver] = useState<HandoverQueueItem[]>([]);
-
   const { data: queue = [], isLoading, error } = useQuery({
     queryKey: QUEUE_KEY,
     queryFn: () =>
@@ -89,23 +110,23 @@ export function HandoverTab() {
     setSelected((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
-      else next.add(id);
+      else if (next.size < MAX_HANDOVER_BATCH) next.add(id);
       return next;
     });
 
-  const allSelected = selectable.length > 0 && selectable.every((q) => selected.has(q.orderId));
-  const manifestRows = selectedItems.length > 0 ? selectedItems : handedOver;
+  const selectableBatch = selectable.slice(0, MAX_HANDOVER_BATCH);
+  const allSelected =
+    selectableBatch.length > 0 && selectableBatch.every((q) => selected.has(q.orderId));
   const orderNumberById = new Map(queue.map((q) => [q.orderId, q.orderNumber]));
   handedOver.forEach((h) => orderNumberById.set(h.orderId, h.orderNumber));
 
   return (
     <div className="space-y-4">
       <style>{PRINT_ONLY_MANIFEST}</style>
-      <Manifest rows={manifestRows} />
 
       <p className="text-sm text-text-secondary">
         QC-passed orders that go to the customer through Boxleo. Hand the parcels to the Boxleo driver,
-        then confirm here.
+        then confirm here. At most {MAX_HANDOVER_BATCH} parcels per handover.
       </p>
 
       {handoverError && (
@@ -120,7 +141,7 @@ export function HandoverTab() {
             <h3 className="text-sm font-semibold text-text-primary">Handover results</h3>
             {handedOver.length > 0 && (
               <button
-                onClick={() => window.print()}
+                onClick={() => printManifest(handedOver)}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-border-dark px-3 py-1.5 text-xs font-medium text-text-secondary hover:text-text-primary"
               >
                 <Printer className="h-3.5 w-3.5" /> Print manifest
@@ -175,7 +196,7 @@ export function HandoverTab() {
             </button>
             <button
               disabled={selected.size === 0}
-              onClick={() => window.print()}
+              onClick={() => printManifest(selectedItems)}
               className="inline-flex items-center gap-1.5 rounded-lg border border-border-dark px-4 py-2 text-sm font-medium text-text-secondary hover:text-text-primary disabled:opacity-50"
             >
               <Printer className="h-4 w-4" /> Print manifest
@@ -192,7 +213,9 @@ export function HandoverTab() {
                       aria-label="Select all"
                       checked={allSelected}
                       onChange={() =>
-                        setSelected(allSelected ? new Set() : new Set(selectable.map((q) => q.orderId)))
+                        setSelected(
+                          allSelected ? new Set() : new Set(selectableBatch.map((q) => q.orderId)),
+                        )
                       }
                       className="h-4 w-4 cursor-pointer rounded accent-gold"
                     />

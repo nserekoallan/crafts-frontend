@@ -314,9 +314,11 @@ function RefundDialog({
 function StatusStrip({
   currentStatus,
   orderId,
+  fulfilmentRoute,
 }: {
   currentStatus: OrderStatus;
   orderId: string;
+  fulfilmentRoute?: FulfilmentRoute | null;
 }) {
   const queryClient = useQueryClient();
   const [boxleoWarning, setBoxleoWarning] = useState<string | null>(null);
@@ -332,7 +334,10 @@ function StatusStrip({
 
   const currentIndex = STATUS_ORDER.indexOf(currentStatus);
   const isTerminal = currentStatus === 'CANCELLED' || currentStatus === 'REFUNDED';
-  const nextStatuses = NEXT_STATUSES[currentStatus] ?? [];
+  // PAID to SHIPPED skips hub QC, so it is only offered for orders Boxleo delivers from stock.
+  const nextStatuses = (NEXT_STATUSES[currentStatus] ?? []).filter(
+    (s) => !(currentStatus === 'PAID' && s === 'SHIPPED' && fulfilmentRoute !== 'BOXLEO_DIRECT'),
+  );
 
   return (
     <div className="rounded-xl border border-border-dark bg-bg-elevated p-5">
@@ -787,7 +792,11 @@ export default function AdminOrderDetailPage() {
       </div>
 
       {/* Status controls */}
-      <StatusStrip currentStatus={order.status} orderId={order.id} />
+      <StatusStrip
+        currentStatus={order.status}
+        orderId={order.id}
+        fulfilmentRoute={order.fulfilmentRoute}
+      />
 
       {/* Customer card */}
       {order.user && (

@@ -58,9 +58,6 @@ export interface ApiProduct {
   dimensions: string | null;
   weight: number | null;
   fulfilmentMode?: FulfilmentMode;
-  boxleoSku?: string | null;
-  boxleoSyncedAt?: string | null;
-  boxleoSyncError?: string | null;
   lengthCm?: string | number | null;
   widthCm?: string | number | null;
   heightCm?: string | number | null;

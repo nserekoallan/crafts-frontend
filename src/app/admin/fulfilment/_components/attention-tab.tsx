@@ -33,7 +33,7 @@ function OrderRows({
             {row.lastError && <p className="mt-1 text-sm text-red-400">{row.lastError}</p>}
             {row.status && <p className="mt-0.5 text-xs text-text-tertiary">Boxleo status: {row.status}</p>}
           </div>
-          {onRetry && (
+          {onRetry && !row.submittedAt && (
             <button
               disabled={retryingId === row.id}
               onClick={() => onRetry(row.id)}

@@ -187,13 +187,17 @@ export function EditProductDialog({ product, open, onClose, isAdmin = false }: P
 
     setSubmitting(true);
     try {
+      // The API treats any structural field present in the body as an edit that sends a live
+      // product back to QC, so only send them when they really changed.
+      const trimmedName = name.trim();
+      const trimmedDescription = description.trim();
       await api.patch(`/products/${product.id}`, {
-        name: name.trim(),
-        description: description.trim(),
+        ...(trimmedName !== product.name ? { name: trimmedName } : {}),
+        ...(trimmedDescription !== product.description ? { description: trimmedDescription } : {}),
+        ...(categoryId !== product.category.id ? { categoryId } : {}),
         price: parseFloat(price),
         // Boxleo owns warehoused stock; sending it would only risk a stale-value rejection.
         ...(isWarehoused ? {} : { stock: parseInt(stock, 10) }),
-        categoryId,
         materials: materials.trim() || undefined,
         tags: tags ? tags.split(',').map((t) => t.trim()).filter(Boolean) : [],
         ...(isAdmin
@@ -541,7 +545,8 @@ export function EditProductDialog({ product, open, onClose, isAdmin = false }: P
                 <p className="text-xs text-text-tertiary">No images uploaded yet.</p>
               )}
 
-              {/* Upload new image */}
+              {/* Upload new image (the API only lets the owning artisan upload) */}
+              {!isAdmin && (
               <div className="space-y-2 rounded-lg border border-dashed border-border-dark p-3">
                 <p className="text-xs font-medium text-text-secondary">Add Image</p>
                 <input
@@ -574,10 +579,13 @@ export function EditProductDialog({ product, open, onClose, isAdmin = false }: P
                   <p className="text-xs text-red-400">{uploadError}</p>
                 )}
               </div>
+              )}
 
-              <p className="text-[10px] text-text-tertiary">
-                JPEG, PNG, or WebP. Max 5MB.
-              </p>
+              {!isAdmin && (
+                <p className="text-[10px] text-text-tertiary">
+                  JPEG, PNG, or WebP. Max 5MB.
+                </p>
+              )}
             </div>
           )}
         </div>
