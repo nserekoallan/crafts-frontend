@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, CheckCircle, Edit2, Loader2, Phone, ShieldCheck, Tag, Truck, X } from 'lucide-react';
+import { ArrowLeft, CheckCircle, CreditCard, Edit2, Loader2, Phone, ShieldCheck, Tag, Truck, X } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api';
 import { useCart } from '@/lib/cart';
@@ -253,9 +253,11 @@ export function ReviewStep({
       // Step 4: Redirect or show push-pending state
       if (paymentRes.data.requiresRedirect && paymentRes.data.checkoutUrl) {
         window.location.href = paymentRes.data.checkoutUrl;
-      } else {
+      } else if (isDusupay(paymentSelection)) {
         // DusuPay mobile money STK push — prompt sent to phone
         setPushPending({ orderId, phone: paymentSelection.msisdn ?? '' });
+      } else {
+        throw new Error('Pesapal did not return a checkout URL');
       }
     } catch (err) {
       if (err instanceof ApiError) {
@@ -553,14 +555,24 @@ export function ReviewStep({
         </div>
       </div>
 
-      {/* Mobile money note */}
-      {paymentSelection.method === 'mobile_money' && (
+      {/* Payment note */}
+      {isDusupay(paymentSelection) ? (
         <div className="flex items-start gap-3 rounded-xl border border-gold/20 bg-gold/5 p-3">
           <Phone className="h-4 w-4 shrink-0 text-gold mt-0.5" />
           <p className="text-xs text-text-secondary">
             After placing your order, you will receive a payment prompt on{' '}
             <span className="font-semibold">{paymentSelection.msisdn}</span>.
             Enter your PIN to complete the payment.
+          </p>
+        </div>
+      ) : (
+        <div className="flex items-start gap-3 rounded-xl border border-gold/20 bg-gold/5 p-3">
+          <CreditCard className="h-4 w-4 shrink-0 text-gold mt-0.5" />
+          <p className="text-xs text-text-secondary">
+            After placing your order, you will be taken to Pesapal&rsquo;s secure page to
+            {paymentSelection.method === 'mobile_money'
+              ? ' pay with MTN or Airtel.'
+              : ' pay by card.'}
           </p>
         </div>
       )}

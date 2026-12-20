@@ -72,7 +72,8 @@ export function PaymentStep({ initial, onContinue, onBack }: PaymentStepProps) {
       }
       onContinue({ method, channel, providerCode, msisdn: digits });
     } else if (method === 'mobile_money') {
-      onContinue({ method, channel });
+      // Keep the phone details so switching back to a phone prompt doesn't lose them.
+      onContinue({ method, channel, providerCode, msisdn: msisdn.replace(/\D/g, '') || undefined });
     } else {
       onContinue({ method });
     }
@@ -160,6 +161,18 @@ export function PaymentStep({ initial, onContinue, onBack }: PaymentStepProps) {
                 type="button"
                 role="radio"
                 aria-checked={channel === c.id}
+                tabIndex={channel === c.id ? 0 : -1}
+                onKeyDown={(e) => {
+                  if (!['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft'].includes(e.key)) return;
+                  e.preventDefault();
+                  const next = MOBILE_MONEY_CHANNELS.find((o) => o.id !== c.id)!;
+                  setChannel(next.id);
+                  setPhoneError('');
+                  (e.currentTarget.parentElement?.querySelector(
+                    `[data-channel="${next.id}"]`,
+                  ) as HTMLElement | null)?.focus();
+                }}
+                data-channel={c.id}
                 onClick={() => {
                   setChannel(c.id);
                   setPhoneError('');
