@@ -8,6 +8,7 @@ import { api, ApiError } from '@/lib/api';
 import { useCart } from '@/lib/cart';
 import { rememberCheckoutOrder } from '@/lib/order-items';
 import { useCurrency } from '@/lib/currency';
+import { estimatedDeliveryLabel, useInternationalQuote } from '@/lib/international-quote';
 import type { ShippingAddress } from './shipping-step';
 import type { PaymentSelection } from './payment-step';
 
@@ -94,8 +95,9 @@ export function ReviewStep({
   const [couponLoading, setCouponLoading] = useState(false);
   const [couponError, setCouponError] = useState<string | null>(null);
 
-  // Shipping calculation — use city as region (most specific location in form)
-  const shippingRegion = shippingAddress.city.trim();
+  // Outside Uganda DHL prices delivery; inside it the zone rate applies, using the city as the region.
+  const dhl = useInternationalQuote(shippingAddress);
+  const shippingRegion = dhl.international ? '' : shippingAddress.city.trim();
   const { data: shippingData } = useQuery({
     queryKey: ['shipping', 'calculate', shippingRegion, items.map((i) => i.id + i.quantity).join(',')],
     queryFn: () =>
@@ -109,7 +111,12 @@ export function ReviewStep({
     enabled: shippingRegion.length > 0 && items.length > 0,
     staleTime: 30_000,
   });
-  const shippingCost = shippingData?.shippingCost ?? 0;
+  const shippingCost = dhl.international
+    ? (dhl.quote?.shipping ?? 0)
+    : (shippingData?.shippingCost ?? 0);
+  // DDP: we pay the duties through DHL, so the server adds them to the total. DAP: DHL bills the customer.
+  const dutiesCharged = dhl.quote?.duties?.mode === 'DDP' ? dhl.quote.duties.amount : 0;
+  const cannotPlaceOrder = dhl.international && !dhl.quote;
 
   // Poll for payment confirmation once the STK push is sent
   useEffect(() => {
@@ -198,7 +205,7 @@ export function ReviewStep({
   }
 
   const handlePlaceOrder = useCallback(async () => {
-    if (isSubmitting || items.length === 0) return;
+    if (isSubmitting || items.length === 0 || cannotPlaceOrder) return;
 
     setIsSubmitting(true);
     setError(null);
@@ -268,7 +275,7 @@ export function ReviewStep({
       }
       setIsSubmitting(false);
     }
-  }, [isSubmitting, items, shippingAddress, shippingRegion, paymentSelection, appliedCoupon]);
+  }, [isSubmitting, items, shippingAddress, shippingRegion, paymentSelection, appliedCoupon, cannotPlaceOrder]);
 
   // ---------------------------------------------------------------------------
   // Push-pending screen
@@ -492,13 +499,39 @@ export function ReviewStep({
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-1 text-sm text-text-secondary">
               <Truck className="h-3.5 w-3.5" />
-              Shipping
-              {shippingData?.zone ? ` (${shippingData.zone.name})` : ''}
+              {dhl.international
+                ? 'DHL Express delivery'
+                : `Shipping${shippingData?.zone ? ` (${shippingData.zone.name})` : ''}`}
             </span>
             <span className="text-sm text-text-primary">
-              {shippingCost > 0 ? formatPrice(shippingCost) : 'Free'}
+              {dhl.international
+                ? dhl.quote
+                  ? formatPrice(shippingCost)
+                  : dhl.isLoading
+                    ? 'Calculating…'
+                    : 'Unavailable'
+                : shippingCost > 0
+                  ? formatPrice(shippingCost)
+                  : 'Free'}
             </span>
           </div>
+          {dhl.international && dhl.quote && (
+            <div className="flex items-start justify-between gap-4">
+              <span className="text-sm text-text-secondary">Import duties and taxes</span>
+              <span className="text-right text-sm text-text-primary">
+                {dhl.quote.duties?.mode === 'DDP'
+                  ? formatPrice(dutiesCharged)
+                  : dhl.quote.duties
+                    ? `About ${formatPrice(dhl.quote.duties.amount)}, paid to DHL on delivery`
+                    : 'May be charged by DHL on delivery'}
+              </span>
+            </div>
+          )}
+          {dhl.international && dhl.quote && estimatedDeliveryLabel(dhl.quote.estimatedDelivery) && (
+            <p className="text-xs text-text-tertiary">
+              Arrives around {estimatedDeliveryLabel(dhl.quote.estimatedDelivery)}
+            </p>
+          )}
           {appliedCoupon && (
             <div className="flex items-center justify-between text-emerald-400">
               <span className="flex items-center gap-1 text-sm">
@@ -511,7 +544,7 @@ export function ReviewStep({
           <div className="flex items-center justify-between border-t border-border-dark pt-2">
             <span className="text-sm font-semibold text-text-primary">Total</span>
             <span className="font-heading font-bold text-gold">
-              {formatPrice(Math.max(0, subtotal + shippingCost - (appliedCoupon?.discountAmount ?? 0)))}
+              {formatPrice(Math.max(0, subtotal + shippingCost + dutiesCharged - (appliedCoupon?.discountAmount ?? 0)))}
             </span>
           </div>
         </div>
@@ -596,7 +629,7 @@ export function ReviewStep({
         </button>
         <button
           onClick={handlePlaceOrder}
-          disabled={isSubmitting}
+          disabled={isSubmitting || cannotPlaceOrder}
           className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-gold text-sm font-bold text-bg-primary transition-colors hover:bg-gold-light active:scale-[0.98] disabled:opacity-70"
         >
           {isSubmitting ? (

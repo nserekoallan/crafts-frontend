@@ -37,6 +37,8 @@ interface Order {
   trackingCarrier: string | null;
   trackingUrl: string | null;
   fulfilmentRoute?: 'BOXLEO_DIRECT' | 'HUB_BOXLEO' | 'HUB_DHL' | null;
+  dutyMode?: 'DAP' | 'DDP' | null;
+  dutiesEstimate?: number | string | null;
   shippingAddress: {
     street: string;
     city: string;
@@ -506,6 +508,12 @@ export default function OrderDetailPage() {
               Delivered by Boxleo · they&apos;ll call before delivery
             </p>
           )}
+          {order.trackingCarrier === 'DHL' && (
+            <p className="mt-1 text-sm text-text-secondary">
+              Delivered by DHL Express
+              {order.dutyMode === 'DAP' && ' · DHL may contact you to pay import duties'}
+            </p>
+          )}
           <div className="mt-3 flex flex-wrap items-center gap-4 text-sm">
             {order.trackingCarrier && (
               <span className="text-text-secondary">
@@ -570,6 +578,12 @@ export default function OrderDetailPage() {
                 : 'Free'}
             </span>
           </div>
+          {order.dutyMode === 'DDP' && Number(order.dutiesEstimate) > 0 && (
+            <div className="flex justify-between">
+              <span className="text-text-secondary">Import duties and taxes</span>
+              <span className="text-text-primary">{formatPrice(Number(order.dutiesEstimate))}</span>
+            </div>
+          )}
           <div className="flex justify-between border-t border-border-dark pt-2 text-base font-medium">
             <span className="text-text-primary">Total</span>
             <span className="font-heading font-bold text-gold">

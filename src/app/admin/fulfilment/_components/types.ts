@@ -34,10 +34,52 @@ export interface AttentionOrderRow extends BoxleoOrderRow {
   order: { orderNumber: string };
 }
 
+export interface DhlShipmentRow {
+  id: string;
+  orderId: string;
+  trackingNumber: string | null;
+  labelKey: string | null;
+  invoiceKey: string | null;
+  status: string | null;
+  lastError: string | null;
+}
+
 export interface AttentionData {
   failedOrders: AttentionOrderRow[];
   failedProducts: { id: string; name: string; boxleoSyncError: string; boxleoSyncedAt: string | null }[];
   overdueRecalls: AttentionOrderRow[];
+  failedDhlShipments: (DhlShipmentRow & { order: { orderNumber: string } })[];
+}
+
+export interface DhlBox {
+  weightKg: number;
+  lengthCm: number;
+  widthCm: number;
+  heightCm: number;
+}
+
+export interface DhlQueueItem {
+  orderId: string;
+  orderNumber: string;
+  customerName: string;
+  country: string | null;
+  city: string | null;
+  itemCount: number;
+  suggestedBox: DhlBox | null;
+  lastError: string | null;
+}
+
+export interface CreatedDhlShipment {
+  trackingNumber: string;
+  labelStored: boolean;
+  invoiceStored: boolean;
+  warning?: string;
+}
+
+export interface DhlDocuments {
+  trackingNumber: string | null;
+  label: string | null;
+  invoice: string | null;
 }
 
 export interface WarehouseProduct {
