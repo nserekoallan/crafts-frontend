@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, CheckCircle, Edit2, Loader2, Phone, ShieldCheck, Tag, Truck, X } from 'lucide-react';
+import { ArrowLeft, CheckCircle, CreditCard, Edit2, Loader2, Phone, ShieldCheck, Tag, Truck, X } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api';
 import { useCart } from '@/lib/cart';
@@ -41,8 +41,6 @@ interface PaymentInitResponse {
 const METHOD_LABELS: Record<string, string> = {
   mobile_money: 'Mobile Money',
   card: 'Debit / Credit Card',
-  bank_transfer: 'Bank Transfer',
-  ussd: 'USSD',
 };
 
 const PROVIDER_LABELS: Record<string, string> = {
@@ -56,17 +54,12 @@ const PROVIDER_LABELS: Record<string, string> = {
 const METHOD_TO_API: Record<string, string> = {
   mobile_money: 'MOBILE_MONEY',
   card: 'CARD',
-  bank_transfer: 'BANK_TRANSFER',
-  ussd: 'USSD',
 };
 
-// Auto-selects provider based on method
-const METHOD_TO_PROVIDER: Record<string, string> = {
-  mobile_money: 'DUSUPAY',
-  card: 'PAYSTACK',
-  bank_transfer: 'FLUTTERWAVE',
-  ussd: 'PAYSTACK',
-};
+// Card is always Pesapal; mobile money is Pesapal unless the customer asked for a phone prompt.
+function isDusupay(selection: PaymentSelection): boolean {
+  return selection.method === 'mobile_money' && selection.channel === 'dusupay';
+}
 
 function formatAddress(addr: ShippingAddress): string {
   return [addr.street, addr.city, addr.state, addr.country, addr.zip]
@@ -128,7 +121,7 @@ export function ReviewStep({
     //
     // Giving up here is a UI decision only. The payment itself is still settled
     // server-side: payment-reconciliation.service.ts polls DusuPay every 10
-    // minutes, and Paystack/Flutterwave confirm by webhook. So the order is
+    // minutes, and its webhook confirms it too. So the order is
     // never lost — the user simply stops being made to stare at a spinner.
     const MAX_ATTEMPTS = 45;
     let attempts = 0;
@@ -239,14 +232,12 @@ export function ReviewStep({
       // Step 3: Initialize payment
       const paymentBody: Record<string, unknown> = {
         orderId,
-        provider: METHOD_TO_PROVIDER[paymentSelection.method] ?? 'PAYSTACK',
-        method: METHOD_TO_API[paymentSelection.method] ?? 'CARD',
+        provider: isDusupay(paymentSelection) ? 'DUSUPAY' : 'PESAPAL',
+        method: METHOD_TO_API[paymentSelection.method],
       };
 
-      if (paymentSelection.providerCode) {
+      if (isDusupay(paymentSelection)) {
         paymentBody.providerCode = paymentSelection.providerCode;
-      }
-      if (paymentSelection.msisdn) {
         paymentBody.msisdn = paymentSelection.msisdn;
       }
 
@@ -262,9 +253,11 @@ export function ReviewStep({
       // Step 4: Redirect or show push-pending state
       if (paymentRes.data.requiresRedirect && paymentRes.data.checkoutUrl) {
         window.location.href = paymentRes.data.checkoutUrl;
-      } else {
+      } else if (isDusupay(paymentSelection)) {
         // DusuPay mobile money STK push — prompt sent to phone
         setPushPending({ orderId, phone: paymentSelection.msisdn ?? '' });
+      } else {
+        throw new Error('Pesapal did not return a checkout URL');
       }
     } catch (err) {
       if (err instanceof ApiError) {
@@ -453,13 +446,15 @@ export function ReviewStep({
         </div>
         <p className="mt-2 text-sm text-text-primary">
           {METHOD_LABELS[paymentSelection.method] ?? paymentSelection.method}
-          {paymentSelection.providerCode && (
+          {isDusupay(paymentSelection) && paymentSelection.providerCode ? (
             <span className="ml-1 text-text-tertiary">
               — {PROVIDER_LABELS[paymentSelection.providerCode] ?? paymentSelection.providerCode}
             </span>
+          ) : (
+            <span className="ml-1 text-text-tertiary">— Pesapal</span>
           )}
         </p>
-        {paymentSelection.msisdn && (
+        {isDusupay(paymentSelection) && paymentSelection.msisdn && (
           <p className="mt-1 text-xs text-text-tertiary">{paymentSelection.msisdn}</p>
         )}
       </div>
@@ -560,14 +555,24 @@ export function ReviewStep({
         </div>
       </div>
 
-      {/* Mobile money note */}
-      {paymentSelection.method === 'mobile_money' && (
+      {/* Payment note */}
+      {isDusupay(paymentSelection) ? (
         <div className="flex items-start gap-3 rounded-xl border border-gold/20 bg-gold/5 p-3">
           <Phone className="h-4 w-4 shrink-0 text-gold mt-0.5" />
           <p className="text-xs text-text-secondary">
             After placing your order, you will receive a payment prompt on{' '}
             <span className="font-semibold">{paymentSelection.msisdn}</span>.
             Enter your PIN to complete the payment.
+          </p>
+        </div>
+      ) : (
+        <div className="flex items-start gap-3 rounded-xl border border-gold/20 bg-gold/5 p-3">
+          <CreditCard className="h-4 w-4 shrink-0 text-gold mt-0.5" />
+          <p className="text-xs text-text-secondary">
+            After placing your order, you will be taken to Pesapal&rsquo;s secure page to
+            {paymentSelection.method === 'mobile_money'
+              ? ' pay with MTN or Airtel.'
+              : ' pay by card.'}
           </p>
         </div>
       )}
