@@ -72,8 +72,8 @@ interface BoxleoOrderRow {
 
 interface DhlShipmentRow {
   trackingNumber: string | null;
-  labelKey: string | null;
-  invoiceKey: string | null;
+  labelStored: boolean;
+  invoiceStored: boolean;
   status: string | null;
   lastError: string | null;
 }
@@ -567,8 +567,12 @@ function FulfilmentCard({ order }: { order: OrderDetail }) {
           </p>
           {dhl.status && <p className="text-xs text-text-tertiary">Latest DHL event: {dhl.status}</p>}
           {dhl.lastError && <p className="text-sm text-red-400">{dhl.lastError}</p>}
-          {dhl.trackingNumber && (dhl.labelKey || dhl.invoiceKey) && (
-            <DhlDocumentButtons orderId={order.id} />
+          {(dhl.labelStored || dhl.invoiceStored) && (
+            <DhlDocumentButtons
+              orderId={order.id}
+              orderNumber={order.orderNumber}
+              available={{ label: dhl.labelStored, invoice: dhl.invoiceStored }}
+            />
           )}
         </div>
       )}

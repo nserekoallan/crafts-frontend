@@ -34,12 +34,11 @@ export interface AttentionOrderRow extends BoxleoOrderRow {
   order: { orderNumber: string };
 }
 
+/** A shipment in the attention list: no document flags, the list never loads the PDFs. */
 export interface DhlShipmentRow {
   id: string;
   orderId: string;
   trackingNumber: string | null;
-  labelKey: string | null;
-  invoiceKey: string | null;
   status: string | null;
   lastError: string | null;
 }
@@ -76,12 +75,6 @@ export interface CreatedDhlShipment {
   labelStored: boolean;
   invoiceStored: boolean;
   warning?: string;
-}
-
-export interface DhlDocuments {
-  trackingNumber: string | null;
-  label: string | null;
-  invoice: string | null;
 }
 
 export interface WarehouseProduct {

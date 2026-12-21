@@ -2,23 +2,38 @@
 
 import { useState } from 'react';
 import { api } from '@/lib/api';
-import { errorMessage, type DhlDocuments } from './types';
+import { errorMessage } from './types';
 
-/** Opens the label or invoice through a short-lived link; nothing is stored in the page. */
-export function DhlDocumentButtons({ orderId }: { orderId: string }) {
-  const [busy, setBusy] = useState<'label' | 'invoice' | null>(null);
+type Kind = 'label' | 'invoice';
+
+interface DhlDocumentButtonsProps {
+  orderId: string;
+  orderNumber: string;
+  available: Record<Kind, boolean>;
+}
+
+const BUTTON_LABEL: Record<Kind, string> = {
+  label: 'Download label',
+  invoice: 'Download invoice',
+};
+
+/** Fetches the PDF with the admin token and saves it; the file is never linked publicly. */
+export function DhlDocumentButtons({ orderId, orderNumber, available }: DhlDocumentButtonsProps) {
+  const [busy, setBusy] = useState<Kind | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function open(kind: 'label' | 'invoice') {
+  async function download(kind: Kind) {
     setBusy(kind);
     setError(null);
     try {
-      const docs = await api
-        .get<{ data: DhlDocuments }>(`/admin/fulfilment/dhl/${orderId}/documents`)
-        .then((r) => r.data);
-      const url = docs[kind];
-      if (!url) setError(`No ${kind} was stored for this shipment. Download it from the DHL portal.`);
-      else window.open(url, '_blank', 'noopener,noreferrer');
+      const blob = await api.download(`/admin/fulfilment/dhl/${orderId}/documents/${kind}`);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${orderNumber}-${kind}.pdf`;
+      link.click();
+      // Revoking at once can cancel the download in some browsers.
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -29,16 +44,18 @@ export function DhlDocumentButtons({ orderId }: { orderId: string }) {
   return (
     <div>
       <div className="flex flex-wrap gap-2">
-        {(['label', 'invoice'] as const).map((kind) => (
-          <button
-            key={kind}
-            disabled={busy !== null}
-            onClick={() => open(kind)}
-            className="rounded-lg bg-hunter-green/10 px-3 py-1.5 text-xs font-semibold text-hunter-green transition-colors hover:bg-hunter-green/20 disabled:opacity-50"
-          >
-            {busy === kind ? 'Opening…' : kind === 'label' ? 'Download label' : 'Download invoice'}
-          </button>
-        ))}
+        {(['label', 'invoice'] as const)
+          .filter((kind) => available[kind])
+          .map((kind) => (
+            <button
+              key={kind}
+              disabled={busy !== null}
+              onClick={() => download(kind)}
+              className="rounded-lg bg-hunter-green/10 px-3 py-1.5 text-xs font-semibold text-hunter-green transition-colors hover:bg-hunter-green/20 disabled:opacity-50"
+            >
+              {busy === kind ? 'Downloading…' : BUTTON_LABEL[kind]}
+            </button>
+          ))}
       </div>
       {error && (
         <p role="alert" className="mt-2 text-xs text-red-400">

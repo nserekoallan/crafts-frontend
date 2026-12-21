@@ -161,7 +161,11 @@ export function DhlTab() {
                   </span>
                 </p>
                 {row.warning && <p className="text-sm text-amber-300">{row.warning}</p>}
-                <DhlDocumentButtons orderId={row.orderId} />
+                <DhlDocumentButtons
+                  orderId={row.orderId}
+                  orderNumber={row.orderNumber}
+                  available={{ label: row.labelStored, invoice: row.invoiceStored }}
+                />
               </li>
             ))}
           </ul>
