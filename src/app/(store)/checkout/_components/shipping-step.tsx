@@ -78,6 +78,13 @@ const AFRICAN_COUNTRIES = [
 // Validation
 // ---------------------------------------------------------------------------
 
+/** Matches the API's Ugandan phone rule: +256, 256 or 0, then 9 digits. */
+const UGANDAN_PHONE = /^(?:\+?256|0)\d{9}$/;
+
+function isUganda(country: string): boolean {
+  return country.trim().toLowerCase() === 'uganda';
+}
+
 /**
  * Validates the shipping address form and returns field-level errors.
  */
@@ -93,7 +100,13 @@ function validateAddress(address: ShippingAddress): FieldErrors {
   if (!address.country.trim()) {
     errors.country = 'Country is required';
   }
-  if (address.phone && !/^\+?[\d\s-]{7,15}$/.test(address.phone.trim())) {
+  if (isUganda(address.country)) {
+    if (!address.phone.trim()) {
+      errors.phone = 'Phone number is required. The courier will call this number';
+    } else if (!UGANDAN_PHONE.test(address.phone.replace(/[\s-]/g, ''))) {
+      errors.phone = 'Enter a valid Ugandan number, e.g. 0772 123456';
+    }
+  } else if (address.phone && !/^\+?[\d\s-]{7,15}$/.test(address.phone.trim())) {
     errors.phone = 'Enter a valid phone number';
   }
 
@@ -365,6 +378,7 @@ export function ShippingStep({ initial, onContinue, savedAddresses }: ShippingSt
           className="mb-1.5 block text-sm font-medium text-text-secondary"
         >
           Phone Number
+          {isUganda(form.country) && <span className="text-error"> *</span>}
         </label>
         <input
           id="phone"
@@ -375,6 +389,9 @@ export function ShippingStep({ initial, onContinue, savedAddresses }: ShippingSt
           onBlur={() => handleBlur('phone')}
           className={`${inputClasses} ${touched.phone && errors.phone ? errorBorder : normalBorder}`}
         />
+        {isUganda(form.country) && !(touched.phone && errors.phone) && (
+          <p className="mt-1 text-xs text-text-tertiary">The courier will call this number</p>
+        )}
         {touched.phone && errors.phone && (
           <p className="mt-1 text-xs text-error">{errors.phone}</p>
         )}

@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Select } from '@/components/ui/select';
 import { api, ApiError } from '@/lib/api';
-import type { ApiProduct, ApiProductVariant } from '@/lib/types/product';
+import type { ApiProduct, ApiProductVariant, FulfilmentMode } from '@/lib/types/product';
 
 interface Category {
   id: string;
@@ -20,6 +20,8 @@ interface Props {
   product: ApiProduct;
   open: boolean;
   onClose: () => void;
+  /** Admins also edit fulfilment mode and export data; the API rejects these fields from artisans. */
+  isAdmin?: boolean;
 }
 
 interface NewVariantRow {
@@ -42,7 +44,7 @@ const EMPTY_VARIANT_ROW: NewVariantRow = {
   sku: '',
 };
 
-export function EditProductDialog({ product, open, onClose }: Props) {
+export function EditProductDialog({ product, open, onClose, isAdmin = false }: Props) {
   const queryClient = useQueryClient();
 
   const [name, setName] = useState(product.name);
@@ -57,6 +59,14 @@ export function EditProductDialog({ product, open, onClose }: Props) {
     Array.isArray(product.materials) ? product.materials.join(', ') : (product.materials ?? '')
   );
   const [tags, setTags] = useState(product.tags?.join(', ') ?? '');
+  const [fulfilmentMode, setFulfilmentMode] = useState<FulfilmentMode>(
+    product.fulfilmentMode ?? 'ARTISAN',
+  );
+  const [lengthCm, setLengthCm] = useState(String(product.lengthCm ?? ''));
+  const [widthCm, setWidthCm] = useState(String(product.widthCm ?? ''));
+  const [heightCm, setHeightCm] = useState(String(product.heightCm ?? ''));
+  const [hsCode, setHsCode] = useState(product.hsCode ?? '');
+  const isWarehoused = fulfilmentMode === 'BOXLEO_WAREHOUSE';
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -177,14 +187,28 @@ export function EditProductDialog({ product, open, onClose }: Props) {
 
     setSubmitting(true);
     try {
+      // The API treats any structural field present in the body as an edit that sends a live
+      // product back to QC, so only send them when they really changed.
+      const trimmedName = name.trim();
+      const trimmedDescription = description.trim();
       await api.patch(`/products/${product.id}`, {
-        name: name.trim(),
-        description: description.trim(),
+        ...(trimmedName !== product.name ? { name: trimmedName } : {}),
+        ...(trimmedDescription !== product.description ? { description: trimmedDescription } : {}),
+        ...(categoryId !== product.category.id ? { categoryId } : {}),
         price: parseFloat(price),
-        stock: parseInt(stock, 10),
-        categoryId,
+        // Boxleo owns warehoused stock; sending it would only risk a stale-value rejection.
+        ...(isWarehoused ? {} : { stock: parseInt(stock, 10) }),
         materials: materials.trim() || undefined,
         tags: tags ? tags.split(',').map((t) => t.trim()).filter(Boolean) : [],
+        ...(isAdmin
+          ? {
+              fulfilmentMode,
+              ...(lengthCm ? { lengthCm: parseFloat(lengthCm) } : {}),
+              ...(widthCm ? { widthCm: parseFloat(widthCm) } : {}),
+              ...(heightCm ? { heightCm: parseFloat(heightCm) } : {}),
+              ...(hsCode.trim() ? { hsCode: hsCode.trim() } : {}),
+            }
+          : {}),
       });
 
       // Sync additional categories
@@ -213,6 +237,7 @@ export function EditProductDialog({ product, open, onClose }: Props) {
       }
 
       queryClient.invalidateQueries({ queryKey: ['artisan', 'products'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'products'] });
       onClose();
     } catch (err) {
       if (err instanceof ApiError) {
@@ -315,8 +340,14 @@ export function EditProductDialog({ product, open, onClose }: Props) {
               value={stock}
               onChange={(e) => setStock(e.target.value)}
               required
-              className="mt-1"
+              readOnly={isWarehoused}
+              className="mt-1 read-only:cursor-not-allowed read-only:opacity-60"
             />
+            {isWarehoused && (
+              <p className="mt-1 text-xs text-medium-gray">
+                {isAdmin ? 'Managed by Boxleo' : 'Stock is held at the Boxleo warehouse.'}
+              </p>
+            )}
           </div>
         </div>
 
@@ -394,6 +425,69 @@ export function EditProductDialog({ product, open, onClose }: Props) {
           />
         </div>
 
+        {isAdmin && (
+          <fieldset className="space-y-3 rounded-xl border border-border-dark p-4">
+            <legend className="px-1 text-sm font-semibold text-text-secondary">
+              Fulfilment and export
+            </legend>
+            <div>
+              <label className="block text-sm font-medium text-text-secondary" htmlFor="ep-fulfilment">
+                Fulfilment
+              </label>
+              <Select
+                id="ep-fulfilment"
+                value={fulfilmentMode}
+                onChange={(e) => setFulfilmentMode(e.target.value as FulfilmentMode)}
+                className="mt-1"
+              >
+                <option value="ARTISAN">Artisan</option>
+                <option value="BOXLEO_WAREHOUSE">Boxleo warehouse</option>
+              </Select>
+              {isWarehoused && product.fulfilmentMode !== 'BOXLEO_WAREHOUSE' && (
+                <p className="mt-1 text-xs text-medium-gray">
+                  Save, then register the product with Boxleo from Fulfilment, Warehouse products.
+                </p>
+              )}
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              {(
+                [
+                  ['ep-length', 'Length (cm)', lengthCm, setLengthCm],
+                  ['ep-width', 'Width (cm)', widthCm, setWidthCm],
+                  ['ep-height', 'Height (cm)', heightCm, setHeightCm],
+                ] as const
+              ).map(([id, label, value, setValue]) => (
+                <div key={id}>
+                  <label className="block text-sm font-medium text-text-secondary" htmlFor={id}>
+                    {label}
+                  </label>
+                  <Input
+                    id={id}
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={value}
+                    onChange={(e) => setValue(e.target.value)}
+                    className="mt-1"
+                  />
+                </div>
+              ))}
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-text-secondary" htmlFor="ep-hs">
+                HS code <span className="text-xs text-medium-gray">(customs tariff, optional)</span>
+              </label>
+              <Input
+                id="ep-hs"
+                value={hsCode}
+                onChange={(e) => setHsCode(e.target.value)}
+                className="mt-1"
+                placeholder="e.g. 4602.19"
+              />
+            </div>
+          </fieldset>
+        )}
+
         {/* Images section */}
         <div className="rounded-xl border border-border-dark">
           <button
@@ -451,7 +545,8 @@ export function EditProductDialog({ product, open, onClose }: Props) {
                 <p className="text-xs text-text-tertiary">No images uploaded yet.</p>
               )}
 
-              {/* Upload new image */}
+              {/* Upload new image (the API only lets the owning artisan upload) */}
+              {!isAdmin && (
               <div className="space-y-2 rounded-lg border border-dashed border-border-dark p-3">
                 <p className="text-xs font-medium text-text-secondary">Add Image</p>
                 <input
@@ -484,10 +579,13 @@ export function EditProductDialog({ product, open, onClose }: Props) {
                   <p className="text-xs text-red-400">{uploadError}</p>
                 )}
               </div>
+              )}
 
-              <p className="text-[10px] text-text-tertiary">
-                JPEG, PNG, or WebP. Max 5MB.
-              </p>
+              {!isAdmin && (
+                <p className="text-[10px] text-text-tertiary">
+                  JPEG, PNG, or WebP. Max 5MB.
+                </p>
+              )}
             </div>
           )}
         </div>

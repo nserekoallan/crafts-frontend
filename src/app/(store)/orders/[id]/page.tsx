@@ -36,6 +36,7 @@ interface Order {
   trackingNumber: string | null;
   trackingCarrier: string | null;
   trackingUrl: string | null;
+  fulfilmentRoute?: 'BOXLEO_DIRECT' | 'HUB_BOXLEO' | 'HUB_DHL' | null;
   shippingAddress: {
     street: string;
     city: string;
@@ -87,11 +88,18 @@ const STATUS_ORDER: OrderStatus[] = [
   'PENDING', 'PAID', 'PROCESSING', 'QC_PASSED', 'SHIPPED', 'DELIVERED',
 ];
 
+/** Boxleo-direct orders ship straight from the warehouse, so they never pass hub QC. */
+function timelineStepsFor(route: Order['fulfilmentRoute']) {
+  return route === 'BOXLEO_DIRECT'
+    ? TIMELINE_STEPS.filter((step) => step.status !== 'QC_PASSED')
+    : TIMELINE_STEPS;
+}
+
 /**
- * Returns the index of the status in the timeline, or -1 for terminal states.
+ * Returns the index of the status among the given steps, or -1 for terminal states.
  */
-function getStatusIndex(status: OrderStatus): number {
-  return STATUS_ORDER.indexOf(status);
+function getStatusIndex(status: OrderStatus, steps: typeof TIMELINE_STEPS): number {
+  return steps.findIndex((step) => step.status === status);
 }
 
 // ---------------------------------------------------------------------------
@@ -332,7 +340,8 @@ export default function OrderDetailPage() {
   }
 
   const isTerminal = order.status === 'CANCELLED' || order.status === 'REFUNDED';
-  const currentIndex = getStatusIndex(order.status);
+  const timelineSteps = timelineStepsFor(order.fulfilmentRoute);
+  const currentIndex = getStatusIndex(order.status, timelineSteps);
   const latestPayment = order.payments
     ?.slice()
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
@@ -448,7 +457,7 @@ export default function OrderDetailPage() {
             Order Status
           </h3>
           <div className="mt-4 flex items-center gap-1">
-            {TIMELINE_STEPS.map((step, i) => {
+            {timelineSteps.map((step, i) => {
               const isCompleted = i <= currentIndex;
               const isCurrent = i === currentIndex;
 
@@ -476,7 +485,7 @@ export default function OrderDetailPage() {
           </div>
           {/* Progress bar beneath */}
           <div className="mt-3 flex gap-1">
-            {TIMELINE_STEPS.map((step, i) => (
+            {timelineSteps.map((step, i) => (
               <div
                 key={step.status}
                 className={`h-1 flex-1 rounded-full ${
@@ -492,6 +501,11 @@ export default function OrderDetailPage() {
       {order.trackingNumber && (
         <div className="mt-4 rounded-xl border border-hunter-green/20 bg-hunter-green/10 p-5">
           <p className="font-semibold text-text-primary">Your package is on the way</p>
+          {order.trackingCarrier === 'Boxleo' && (
+            <p className="mt-1 text-sm text-text-secondary">
+              Delivered by Boxleo · they&apos;ll call before delivery
+            </p>
+          )}
           <div className="mt-3 flex flex-wrap items-center gap-4 text-sm">
             {order.trackingCarrier && (
               <span className="text-text-secondary">
