@@ -122,8 +122,16 @@ function ShipmentDialog({
 }
 
 export function DhlTab() {
+  const queryClient = useQueryClient();
   const [target, setTarget] = useState<DhlQueueItem | null>(null);
   const [created, setCreated] = useState<CreatedRow[]>([]);
+  const { mutate: release, variables: releasing, isPending: isReleasing, error: releaseError } = useMutation({
+    mutationFn: (orderId: string) => api.post(`/admin/fulfilment/dhl/${orderId}/release`),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: QUEUE_KEY });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'fulfilment', 'attention'] });
+    },
+  });
   const { data: queue = [], isLoading, error } = useQuery({
     queryKey: QUEUE_KEY,
     queryFn: () => api.get<{ data: DhlQueueItem[] }>('/admin/fulfilment/dhl/queue').then((r) => r.data),
@@ -158,6 +166,11 @@ export function DhlTab() {
         </section>
       )}
 
+      {releaseError && (
+        <div role="alert" className="rounded-xl bg-red-500/10 p-4 text-sm text-red-400">
+          {errorMessage(releaseError)}
+        </div>
+      )}
       {isLoading && <div className="h-24 animate-pulse rounded-xl bg-bg-surface/60" />}
       {error && (
         <div role="alert" className="rounded-xl bg-red-500/10 p-4 text-sm text-red-400">
@@ -186,13 +199,29 @@ export function DhlTab() {
                   {item.itemCount} item{item.itemCount === 1 ? '' : 's'}
                 </span>
                 {item.lastError && <p className="mt-1 text-sm text-red-400">{item.lastError}</p>}
+                {item.outcomeUnknown && (
+                  <p className="mt-1 text-sm text-amber-300">
+                    DHL may already hold a shipment for this order. Check the DHL portal. If there is none,
+                    release it to try again.
+                  </p>
+                )}
               </div>
-              <button
-                onClick={() => setTarget(item)}
-                className="rounded-lg bg-hunter-green px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-hunter-green-dark"
-              >
-                Create DHL shipment
-              </button>
+              {item.outcomeUnknown ? (
+                <button
+                  disabled={isReleasing && releasing === item.orderId}
+                  onClick={() => release(item.orderId)}
+                  className="rounded-lg bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-300 transition-colors hover:bg-amber-500/20 disabled:opacity-50"
+                >
+                  {isReleasing && releasing === item.orderId ? 'Releasing…' : 'No shipment at DHL: release'}
+                </button>
+              ) : (
+                <button
+                  onClick={() => setTarget(item)}
+                  className="rounded-lg bg-hunter-green px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-hunter-green-dark"
+                >
+                  Create DHL shipment
+                </button>
+              )}
             </li>
           ))}
         </ul>

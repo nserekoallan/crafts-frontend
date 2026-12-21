@@ -67,6 +67,8 @@ export interface DhlQueueItem {
   itemCount: number;
   suggestedBox: DhlBox | null;
   lastError: string | null;
+  /** DHL may already hold a shipment for this order. */
+  outcomeUnknown: boolean;
 }
 
 export interface CreatedDhlShipment {

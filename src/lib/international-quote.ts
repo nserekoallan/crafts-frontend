@@ -28,8 +28,10 @@ const QUOTE_STALE_MS = 25 * 60 * 1000;
 const TYPING_DELAY_MS = 600;
 const NOT_AVAILABLE = 'International delivery is temporarily unavailable';
 
+/** Same rule as the API: the country name or the ISO code. */
 export function isUganda(country: string): boolean {
-  return country.trim().toLowerCase() === 'uganda';
+  const normalised = country.trim().toLowerCase();
+  return normalised === 'uganda' || normalised === 'ug';
 }
 
 function useDebounced<T>(value: T, delayMs: number): T {

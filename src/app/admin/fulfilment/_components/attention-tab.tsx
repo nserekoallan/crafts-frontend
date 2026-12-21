@@ -133,7 +133,9 @@ export function AttentionTab() {
               {row.trackingNumber && (
                 <span className="ml-2 font-mono text-xs text-text-tertiary">{row.trackingNumber}</span>
               )}
-              <p className="mt-1 text-sm text-red-400">{row.lastError}</p>
+              <p className="mt-1 text-sm text-red-400">
+                {row.lastError ?? 'DHL never answered this request. Check the DHL portal.'}
+              </p>
             </li>
           ))}
         </ul>

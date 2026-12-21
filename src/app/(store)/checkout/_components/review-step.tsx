@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, CheckCircle, CreditCard, Edit2, Loader2, Phone, ShieldCheck, Tag, Truck, X } from 'lucide-react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api';
 import { useCart } from '@/lib/cart';
 import { rememberCheckoutOrder } from '@/lib/order-items';
@@ -79,6 +79,7 @@ export function ReviewStep({
   onEditPayment,
 }: ReviewStepProps) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { items, subtotal } = useCart();
   const { formatPrice } = useCurrency();
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -230,6 +231,8 @@ export function ReviewStep({
         notes: shippingAddress.notes?.trim() || undefined,
         couponCode: appliedCoupon?.code || undefined,
         shippingRegion: shippingRegion || undefined,
+        // The server reprices international delivery; this makes it refuse if it differs from what was shown.
+        expectedDeliveryTotal: dhl.international ? dhl.quote?.total : undefined,
       });
 
       const orderId = orderRes.data.id;
@@ -267,6 +270,10 @@ export function ReviewStep({
         throw new Error('Pesapal did not return a checkout URL');
       }
     } catch (err) {
+      if (err instanceof ApiError && err.status === 409 && dhl.international) {
+        // The price moved: fetch the new quote so the totals on screen are current.
+        queryClient.invalidateQueries({ queryKey: ['shipping', 'international-quote'] });
+      }
       if (err instanceof ApiError) {
         const details = err.body.error?.details?.[0]?.message;
         setError(details ?? err.body.error?.message ?? 'Something went wrong. Please try again.');
@@ -275,7 +282,18 @@ export function ReviewStep({
       }
       setIsSubmitting(false);
     }
-  }, [isSubmitting, items, shippingAddress, shippingRegion, paymentSelection, appliedCoupon, cannotPlaceOrder]);
+  }, [
+    isSubmitting,
+    items,
+    shippingAddress,
+    shippingRegion,
+    paymentSelection,
+    appliedCoupon,
+    cannotPlaceOrder,
+    dhl.international,
+    dhl.quote?.total,
+    queryClient,
+  ]);
 
   // ---------------------------------------------------------------------------
   // Push-pending screen
