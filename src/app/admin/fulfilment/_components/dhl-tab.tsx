@@ -125,8 +125,10 @@ export function DhlTab() {
   const queryClient = useQueryClient();
   const [target, setTarget] = useState<DhlQueueItem | null>(null);
   const [created, setCreated] = useState<CreatedRow[]>([]);
+  const [adoptNumbers, setAdoptNumbers] = useState<Record<string, string>>({});
   const { mutate: release, variables: releasing, isPending: isReleasing, error: releaseError } = useMutation({
-    mutationFn: (orderId: string) => api.post(`/admin/fulfilment/dhl/${orderId}/release`),
+    mutationFn: ({ orderId, trackingNumber }: { orderId: string; trackingNumber?: string }) =>
+      api.post(`/admin/fulfilment/dhl/${orderId}/release`, { trackingNumber }),
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: QUEUE_KEY });
       queryClient.invalidateQueries({ queryKey: ['admin', 'fulfilment', 'attention'] });
@@ -201,19 +203,41 @@ export function DhlTab() {
                 {item.lastError && <p className="mt-1 text-sm text-red-400">{item.lastError}</p>}
                 {item.outcomeUnknown && (
                   <p className="mt-1 text-sm text-amber-300">
-                    DHL may already hold a shipment for this order. Check the DHL portal. If there is none,
-                    release it to try again.
+                    DHL may already hold a shipment for this order. Check the DHL portal. If it has one,
+                    enter its tracking number. If it has none, release this to try again.
                   </p>
                 )}
               </div>
               {item.outcomeUnknown ? (
-                <button
-                  disabled={isReleasing && releasing === item.orderId}
-                  onClick={() => release(item.orderId)}
-                  className="rounded-lg bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-300 transition-colors hover:bg-amber-500/20 disabled:opacity-50"
-                >
-                  {isReleasing && releasing === item.orderId ? 'Releasing…' : 'No shipment at DHL: release'}
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Input
+                    aria-label={`DHL tracking number for ${item.orderNumber}`}
+                    placeholder="DHL tracking number"
+                    value={adoptNumbers[item.orderId] ?? ''}
+                    onChange={(e) => setAdoptNumbers((prev) => ({ ...prev, [item.orderId]: e.target.value }))}
+                    className="h-8 w-44 text-xs"
+                  />
+                  <button
+                    disabled={isReleasing || !(adoptNumbers[item.orderId] ?? '').trim()}
+                    onClick={() =>
+                      release({ orderId: item.orderId, trackingNumber: adoptNumbers[item.orderId].trim() })
+                    }
+                    className="rounded-lg bg-hunter-green/10 px-3 py-1.5 text-xs font-semibold text-hunter-green transition-colors hover:bg-hunter-green/20 disabled:opacity-50"
+                  >
+                    Use this shipment
+                  </button>
+                  <button
+                    disabled={isReleasing && releasing?.orderId === item.orderId}
+                    onClick={() => {
+                      if (window.confirm('Only release if the DHL portal shows no shipment for this order. Continue?')) {
+                        release({ orderId: item.orderId });
+                      }
+                    }}
+                    className="rounded-lg bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-300 transition-colors hover:bg-amber-500/20 disabled:opacity-50"
+                  >
+                    {isReleasing && releasing?.orderId === item.orderId ? 'Releasing…' : 'No shipment at DHL: release'}
+                  </button>
+                </div>
               ) : (
                 <button
                   onClick={() => setTarget(item)}
