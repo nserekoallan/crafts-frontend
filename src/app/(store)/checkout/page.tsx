@@ -9,6 +9,7 @@ import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useCart } from '@/lib/cart';
 import { useCurrency } from '@/lib/currency';
+import { useInternationalQuote } from '@/lib/international-quote';
 import { ShippingStep, type ShippingAddress, type SavedAddressOption } from './_components/shipping-step';
 import { PaymentStep, type PaymentSelection } from './_components/payment-step';
 import { ReviewStep } from './_components/review-step';
@@ -105,6 +106,7 @@ export default function CheckoutPage() {
   });
   const [paymentSelection, setPaymentSelection] = useState<PaymentSelection>({ method: 'mobile_money' });
   const phonePrefilled = useRef(false);
+  const dhl = useInternationalQuote(step === 1 ? { country: 'Uganda', city: '', zip: '' } : shippingAddress);
 
   // Prefill phone fields from user profile (runs once user loads)
   useEffect(() => {
@@ -245,13 +247,27 @@ export default function CheckoutPage() {
                 </span>
               </div>
               <div className="flex items-center justify-between text-sm">
-                <span className="text-text-secondary">Shipping</span>
-                <span className="text-text-tertiary">Calculated later</span>
+                <span className="text-text-secondary">
+                  {dhl.quote ? 'DHL Express delivery' : 'Shipping'}
+                </span>
+                <span className={dhl.quote ? 'text-text-primary' : 'text-text-tertiary'}>
+                  {dhl.quote ? formatPrice(dhl.quote.shipping) : 'Calculated later'}
+                </span>
               </div>
+              {dhl.quote?.duties && (
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-text-secondary">Import duties and taxes</span>
+                  <span className="text-text-primary">
+                    {dhl.quote.duties.mode === 'DDP'
+                      ? formatPrice(dhl.quote.duties.amount)
+                      : `~${formatPrice(dhl.quote.duties.amount)} due on delivery`}
+                  </span>
+                </div>
+              )}
               <div className="flex items-center justify-between border-t border-border-dark pt-2 text-base">
                 <span className="font-medium text-text-primary">Total</span>
                 <span className="font-heading font-bold text-gold">
-                  {formatPrice(subtotal)}
+                  {formatPrice(subtotal + (dhl.quote?.total ?? 0))}
                 </span>
               </div>
             </div>

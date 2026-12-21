@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge } from '@/components/ui/badge';
 import { api } from '@/lib/api';
 import { useCurrency } from '@/lib/currency';
+import { DhlDocumentButtons } from '@/app/admin/fulfilment/_components/dhl-documents';
 import { cn } from '@/lib/utils';
 
 // ---------------------------------------------------------------------------
@@ -69,12 +70,23 @@ interface BoxleoOrderRow {
   submittedAt: string | null;
 }
 
+interface DhlShipmentRow {
+  trackingNumber: string | null;
+  labelStored: boolean;
+  invoiceStored: boolean;
+  status: string | null;
+  lastError: string | null;
+}
+
 interface OrderDetail {
   id: string;
   orderNumber: string;
   status: OrderStatus;
   fulfilmentRoute?: FulfilmentRoute | null;
   boxleoOrders?: BoxleoOrderRow[];
+  dhlShipment?: DhlShipmentRow | null;
+  dutyMode?: 'DAP' | 'DDP' | null;
+  dutiesEstimate?: number | string | null;
   subtotal: number;
   shippingCost: number;
   total: number;
@@ -512,13 +524,14 @@ function QCSection({ items }: { items: OrderItem[] }) {
 function FulfilmentCard({ order }: { order: OrderDetail }) {
   const queryClient = useQueryClient();
   const rows = order.boxleoOrders ?? [];
+  const dhl = order.dhlShipment ?? null;
 
   const { mutate: retry, variables: retryingId, isPending, error } = useMutation({
     mutationFn: (rowId: string) => api.post(`/admin/fulfilment/boxleo-orders/${rowId}/retry`),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['admin', 'order', order.id] }),
   });
 
-  if (!order.fulfilmentRoute && rows.length === 0) return null;
+  if (!order.fulfilmentRoute && rows.length === 0 && !dhl) return null;
 
   return (
     <div className="rounded-xl border border-border-dark bg-bg-elevated p-5">
@@ -527,7 +540,42 @@ function FulfilmentCard({ order }: { order: OrderDetail }) {
         {order.fulfilmentRoute && (
           <Badge variant="processing">{ROUTE_LABEL[order.fulfilmentRoute]}</Badge>
         )}
+        {order.dutyMode && (
+          <Badge variant="pending">
+            {order.dutyMode === 'DDP' ? 'Duties paid by us (DDP)' : 'Duties paid by customer (DAP)'}
+          </Badge>
+        )}
       </div>
+
+      {order.fulfilmentRoute === 'HUB_DHL' && !dhl && order.status === 'QC_PASSED' && (
+        <p className="mb-3 text-sm text-text-secondary">
+          Ready for DHL.{' '}
+          <Link href="/admin/fulfilment" className="font-medium text-gold hover:text-gold-light">
+            Create the shipment in Fulfilment, DHL
+          </Link>
+          .
+        </p>
+      )}
+
+      {dhl && (
+        <div className="mb-3 space-y-2 border-b border-border-dark pb-3 text-sm">
+          <p className="font-medium text-text-primary">
+            DHL shipment
+            {dhl.trackingNumber && (
+              <span className="ml-2 font-mono text-xs text-text-tertiary">{dhl.trackingNumber}</span>
+            )}
+          </p>
+          {dhl.status && <p className="text-xs text-text-tertiary">Latest DHL event: {dhl.status}</p>}
+          {dhl.lastError && <p className="text-sm text-red-400">{dhl.lastError}</p>}
+          {(dhl.labelStored || dhl.invoiceStored) && (
+            <DhlDocumentButtons
+              orderId={order.id}
+              orderNumber={order.orderNumber}
+              available={{ label: dhl.labelStored, invoice: dhl.invoiceStored }}
+            />
+          )}
+        </div>
+      )}
 
       {rows.length > 0 && (
         <ul className="divide-y divide-border-dark">

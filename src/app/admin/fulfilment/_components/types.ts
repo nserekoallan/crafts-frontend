@@ -34,10 +34,47 @@ export interface AttentionOrderRow extends BoxleoOrderRow {
   order: { orderNumber: string };
 }
 
+/** A shipment in the attention list: no document flags, the list never loads the PDFs. */
+export interface DhlShipmentRow {
+  id: string;
+  orderId: string;
+  trackingNumber: string | null;
+  status: string | null;
+  lastError: string | null;
+}
+
 export interface AttentionData {
   failedOrders: AttentionOrderRow[];
   failedProducts: { id: string; name: string; boxleoSyncError: string; boxleoSyncedAt: string | null }[];
   overdueRecalls: AttentionOrderRow[];
+  failedDhlShipments: (DhlShipmentRow & { order: { orderNumber: string } })[];
+}
+
+export interface DhlBox {
+  weightKg: number;
+  lengthCm: number;
+  widthCm: number;
+  heightCm: number;
+}
+
+export interface DhlQueueItem {
+  orderId: string;
+  orderNumber: string;
+  customerName: string;
+  country: string | null;
+  city: string | null;
+  itemCount: number;
+  suggestedBox: DhlBox | null;
+  lastError: string | null;
+  /** DHL may already hold a shipment for this order. */
+  outcomeUnknown: boolean;
+}
+
+export interface CreatedDhlShipment {
+  trackingNumber: string;
+  labelStored: boolean;
+  invoiceStored: boolean;
+  warning?: string;
 }
 
 export interface WarehouseProduct {

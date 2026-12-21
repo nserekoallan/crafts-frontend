@@ -16,6 +16,7 @@ interface Category {
   name: string;
   slug: string;
   description: string | null;
+  hsCode: string | null;
   parentId: string | null;
   sortOrder: number;
   isActive: boolean;
@@ -62,6 +63,7 @@ function CategoryDialog({ open, onClose, existing, categories }: CategoryFormPro
   const [name, setName] = useState(existing?.name ?? '');
   const [slug, setSlug] = useState(existing?.slug ?? '');
   const [description, setDescription] = useState(existing?.description ?? '');
+  const [hsCode, setHsCode] = useState(existing?.hsCode ?? '');
   const [parentId, setParentId] = useState(existing?.parentId ?? '');
   const [sortOrder, setSortOrder] = useState(String(existing?.sortOrder ?? 0));
   const [isActive, setIsActive] = useState(existing?.isActive ?? true);
@@ -88,6 +90,7 @@ function CategoryDialog({ open, onClose, existing, categories }: CategoryFormPro
       name: name.trim(),
       slug: slug.trim(),
       description: description.trim() || undefined,
+      hsCode: hsCode.trim() || (isEdit ? null : undefined),
       parentId: parentId || undefined,
       sortOrder: parseInt(sortOrder, 10) || 0,
       isActive,
@@ -161,6 +164,25 @@ function CategoryDialog({ open, onClose, existing, categories }: CategoryFormPro
             className="w-full resize-none rounded-lg border border-border-dark bg-bg-surface px-3.5 py-2.5 text-sm text-text-primary placeholder:text-text-tertiary focus:border-gold focus:outline-none focus:ring-2 focus:ring-gold/20"
             placeholder="Optional description…"
           />
+        </div>
+
+        {/* HS code */}
+        <div>
+          <label className="mb-1.5 block text-sm font-medium text-text-secondary" htmlFor="cat-hs">
+            HS code <span className="text-xs font-normal text-text-tertiary">(for international shipping)</span>
+          </label>
+          <input
+            id="cat-hs"
+            value={hsCode}
+            onChange={(e) => setHsCode(e.target.value)}
+            className="w-full rounded-lg border border-border-dark bg-bg-surface px-3.5 py-2.5 font-mono text-sm text-text-primary focus:border-gold focus:outline-none focus:ring-2 focus:ring-gold/20"
+            placeholder="4602"
+          />
+          <p className="mt-1 text-xs text-text-tertiary">
+            Default for products in this category. Common codes: 4602 baskets and wickerwork, 4420
+            wood carvings, 6304 textile articles, 7117 imitation jewellery. Confirm with your
+            clearing agent.
+          </p>
         </div>
 
         {/* Parent */}

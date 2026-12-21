@@ -98,8 +98,15 @@ async function tryRefresh(): Promise<string | null> {
  * Core request handler with automatic 401 → refresh → retry.
  * When `skipContentType` is true the Content-Type header is omitted so the
  * browser can set it automatically (needed for multipart/form-data).
+ * `responseType: 'blob'` returns the raw body (file downloads) instead of parsing JSON.
  */
-async function request<T>(endpoint: string, options: RequestInit = {}, retry = true, skipContentType = false): Promise<T> {
+async function request<T>(
+  endpoint: string,
+  options: RequestInit = {},
+  retry = true,
+  skipContentType = false,
+  responseType: 'json' | 'blob' = 'json',
+): Promise<T> {
   const token = getToken();
   const headers: Record<string, string> = skipContentType
     ? { ...(options.headers as Record<string, string>) }
@@ -123,7 +130,7 @@ async function request<T>(endpoint: string, options: RequestInit = {}, retry = t
   if (response.status === 401 && retry && !isCredentialCheck) {
     const newToken = await tryRefresh();
     if (newToken) {
-      return request<T>(endpoint, options, false, skipContentType);
+      return request<T>(endpoint, options, false, skipContentType, responseType);
     }
     // Refresh genuinely failed — send them to the login for the portal they are
     // on, not always the customer one.
@@ -145,6 +152,7 @@ async function request<T>(endpoint: string, options: RequestInit = {}, retry = t
   }
 
   if (response.status === 204) return null as T;
+  if (responseType === 'blob') return (await response.blob()) as T;
   return response.json();
 }
 
@@ -164,6 +172,10 @@ export const api = {
   },
   delete<T>(endpoint: string): Promise<T> {
     return request<T>(endpoint, { method: 'DELETE' });
+  },
+  /** Fetches a file with the auth header (a plain link cannot send it). */
+  download(endpoint: string): Promise<Blob> {
+    return request<Blob>(endpoint, { method: 'GET' }, true, true, 'blob');
   },
   /** Sends multipart/form-data — do NOT set Content-Type manually, let the browser handle the boundary. */
   postForm<T>(endpoint: string, form: FormData): Promise<T> {

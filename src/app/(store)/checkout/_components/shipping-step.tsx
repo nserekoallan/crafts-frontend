@@ -1,7 +1,10 @@
 'use client';
 
 import { useCallback, useState } from 'react';
+import Link from 'next/link';
 import { MapPin } from 'lucide-react';
+import { useCurrency } from '@/lib/currency';
+import { estimatedDeliveryLabel, isUganda, useInternationalQuote } from '@/lib/international-quote';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -39,6 +42,7 @@ interface FieldErrors {
   street?: string;
   city?: string;
   country?: string;
+  zip?: string;
   phone?: string;
 }
 
@@ -81,10 +85,6 @@ const AFRICAN_COUNTRIES = [
 /** Matches the API's Ugandan phone rule: +256, 256 or 0, then 9 digits. */
 const UGANDAN_PHONE = /^(?:\+?256|0)\d{9}$/;
 
-function isUganda(country: string): boolean {
-  return country.trim().toLowerCase() === 'uganda';
-}
-
 /**
  * Validates the shipping address form and returns field-level errors.
  */
@@ -106,8 +106,16 @@ function validateAddress(address: ShippingAddress): FieldErrors {
     } else if (!UGANDAN_PHONE.test(address.phone.replace(/[\s-]/g, ''))) {
       errors.phone = 'Enter a valid Ugandan number, e.g. 0772 123456';
     }
-  } else if (address.phone && !/^\+?[\d\s-]{7,15}$/.test(address.phone.trim())) {
-    errors.phone = 'Enter a valid phone number';
+  } else {
+    // DHL needs both to deliver and to contact the customer.
+    if (address.country.trim() && !address.zip.trim()) {
+      errors.zip = 'Postal code is required for international delivery';
+    }
+    if (!address.phone.trim()) {
+      errors.phone = 'Phone number is required for international delivery';
+    } else if (!/^\+?[\d\s-]{7,15}$/.test(address.phone.trim())) {
+      errors.phone = 'Enter a valid phone number';
+    }
   }
 
   return errors;
@@ -129,6 +137,9 @@ export function ShippingStep({ initial, onContinue, savedAddresses }: ShippingSt
   );
   const [errors, setErrors] = useState<FieldErrors>({});
   const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const { formatPrice } = useCurrency();
+  const dhl = useInternationalQuote(form);
+  const dhlBlocking = dhl.international && (dhl.isLoading || !dhl.quote);
 
   const updateField = useCallback(
     (field: keyof ShippingAddress, value: string) => {
@@ -158,7 +169,7 @@ export function ShippingStep({ initial, onContinue, savedAddresses }: ShippingSt
     const fieldErrors = validateAddress(form);
     if (Object.keys(fieldErrors).length > 0) {
       setErrors(fieldErrors);
-      setTouched({ street: true, city: true, country: true, phone: true });
+      setTouched({ street: true, city: true, country: true, zip: true, phone: true });
       return;
     }
     onContinue(form);
@@ -359,6 +370,7 @@ export function ShippingStep({ initial, onContinue, savedAddresses }: ShippingSt
             className="mb-1.5 block text-sm font-medium text-text-secondary"
           >
             ZIP / Postal Code
+            {!isUganda(form.country) && <span className="text-error"> *</span>}
           </label>
           <input
             id="zip"
@@ -366,8 +378,13 @@ export function ShippingStep({ initial, onContinue, savedAddresses }: ShippingSt
             placeholder="00100"
             value={form.zip}
             onChange={(e) => updateField('zip', e.target.value)}
-            className={`${inputClasses} ${normalBorder}`}
+            onBlur={() => handleBlur('zip')}
+            className={`${inputClasses} ${touched.zip && errors.zip ? errorBorder : normalBorder}`}
           />
+          {!isUganda(form.country) && !(touched.zip && errors.zip) && (
+            <p className="mt-1 text-xs text-text-tertiary">DHL uses this to deliver and contact you</p>
+          )}
+          {touched.zip && errors.zip && <p className="mt-1 text-xs text-error">{errors.zip}</p>}
         </div>
       </div>
 
@@ -378,7 +395,7 @@ export function ShippingStep({ initial, onContinue, savedAddresses }: ShippingSt
           className="mb-1.5 block text-sm font-medium text-text-secondary"
         >
           Phone Number
-          {isUganda(form.country) && <span className="text-error"> *</span>}
+          <span className="text-error"> *</span>
         </label>
         <input
           id="phone"
@@ -389,8 +406,12 @@ export function ShippingStep({ initial, onContinue, savedAddresses }: ShippingSt
           onBlur={() => handleBlur('phone')}
           className={`${inputClasses} ${touched.phone && errors.phone ? errorBorder : normalBorder}`}
         />
-        {isUganda(form.country) && !(touched.phone && errors.phone) && (
-          <p className="mt-1 text-xs text-text-tertiary">The courier will call this number</p>
+        {!(touched.phone && errors.phone) && (
+          <p className="mt-1 text-xs text-text-tertiary">
+            {isUganda(form.country)
+              ? 'The courier will call this number'
+              : 'DHL uses this to deliver and contact you'}
+          </p>
         )}
         {touched.phone && errors.phone && (
           <p className="mt-1 text-xs text-error">{errors.phone}</p>
@@ -415,10 +436,61 @@ export function ShippingStep({ initial, onContinue, savedAddresses }: ShippingSt
         />
       </div>
 
+      {dhl.international && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="rounded-xl border border-border-dark bg-bg-elevated p-4 text-sm"
+        >
+          {!form.city.trim() || !form.zip.trim() ? (
+            <p className="text-text-tertiary">
+              Enter your city and postal code to see DHL delivery and import duties.
+            </p>
+          ) : dhl.isLoading ? (
+            <p className="text-text-secondary">Calculating DHL delivery…</p>
+          ) : dhl.blockedItems ? (
+            <div className="text-error">
+              <p className="font-medium">These items can&apos;t ship outside Uganda yet:</p>
+              <p className="mt-1">{dhl.blockedItems}</p>
+              <Link href="/cart" className="mt-2 inline-block font-medium underline underline-offset-2">
+                Back to your cart
+              </Link>
+            </div>
+          ) : dhl.error ? (
+            <p className="text-error">{dhl.error}</p>
+          ) : dhl.quote ? (
+            <div className="space-y-1">
+              <p className="font-semibold text-text-primary">
+                DHL Express delivery: {formatPrice(dhl.quote.shipping)}
+                {estimatedDeliveryLabel(dhl.quote.estimatedDelivery) &&
+                  ` · arrives around ${estimatedDeliveryLabel(dhl.quote.estimatedDelivery)}`}
+              </p>
+              {dhl.quote.duties?.mode === 'DDP' && (
+                <p className="text-text-secondary">
+                  Includes import duties and taxes (about {formatPrice(dhl.quote.duties.amount)})
+                </p>
+              )}
+              {dhl.quote.duties?.mode === 'DAP' && (
+                <p className="text-text-secondary">
+                  Import duties and taxes of about {formatPrice(dhl.quote.duties.amount)} may be
+                  charged by DHL on delivery
+                </p>
+              )}
+              {!dhl.quote.duties && (
+                <p className="text-text-secondary">
+                  Import duties and taxes may be charged by DHL on delivery.
+                </p>
+              )}
+            </div>
+          ) : null}
+        </div>
+      )}
+
       {/* Continue */}
       <button
         onClick={handleSubmit}
-        className="flex h-12 w-full items-center justify-center rounded-xl bg-gold text-sm font-bold text-bg-primary transition-colors hover:bg-gold-light active:scale-[0.98]"
+        disabled={dhlBlocking}
+        className="flex h-12 w-full items-center justify-center rounded-xl bg-gold text-sm font-bold text-bg-primary transition-colors hover:bg-gold-light active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
       >
         Continue to Payment
       </button>

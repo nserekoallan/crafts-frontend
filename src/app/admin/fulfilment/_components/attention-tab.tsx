@@ -81,7 +81,11 @@ export function AttentionTab() {
     );
   }
 
-  const total = data.failedOrders.length + data.failedProducts.length + data.overdueRecalls.length;
+  const total =
+    data.failedOrders.length +
+    data.failedProducts.length +
+    data.overdueRecalls.length +
+    data.failedDhlShipments.length;
 
   return (
     <div className="space-y-4">
@@ -111,6 +115,27 @@ export function AttentionTab() {
             <li key={p.id} className="py-3">
               <span className="font-medium text-text-primary">{p.name}</span>
               <p className="mt-1 text-sm text-red-400">{p.boxleoSyncError}</p>
+            </li>
+          ))}
+        </ul>
+      </Section>
+
+      <Section title="DHL shipments with an error" count={data.failedDhlShipments.length}>
+        <ul className="divide-y divide-border-dark">
+          {data.failedDhlShipments.map((row) => (
+            <li key={row.id} className="py-3">
+              <Link
+                href={`/admin/orders/${row.orderId}`}
+                className="font-medium text-text-primary hover:text-gold"
+              >
+                {row.order.orderNumber}
+              </Link>
+              {row.trackingNumber && (
+                <span className="ml-2 font-mono text-xs text-text-tertiary">{row.trackingNumber}</span>
+              )}
+              <p className="mt-1 text-sm text-red-400">
+                {row.lastError ?? 'DHL never answered this request. Check the DHL portal.'}
+              </p>
             </li>
           ))}
         </ul>

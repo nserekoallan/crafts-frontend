@@ -9,11 +9,13 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Select } from '@/components/ui/select';
 import { api, ApiError } from '@/lib/api';
+import { missingExportData } from '@/lib/export-readiness';
 import type { ApiProduct, ApiProductVariant, FulfilmentMode } from '@/lib/types/product';
 
 interface Category {
   id: string;
   name: string;
+  hsCode?: string | null;
 }
 
 interface Props {
@@ -66,6 +68,10 @@ export function EditProductDialog({ product, open, onClose, isAdmin = false }: P
   const [widthCm, setWidthCm] = useState(String(product.widthCm ?? ''));
   const [heightCm, setHeightCm] = useState(String(product.heightCm ?? ''));
   const [hsCode, setHsCode] = useState(product.hsCode ?? '');
+  const [weight, setWeight] = useState(String(product.weight ?? ''));
+  const [internationalShipping, setInternationalShipping] = useState(
+    product.internationalShipping ?? true,
+  );
   const isWarehoused = fulfilmentMode === 'BOXLEO_WAREHOUSE';
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -174,6 +180,18 @@ export function EditProductDialog({ product, open, onClose, isAdmin = false }: P
     : null;
 
   const categories = categoriesData ?? [];
+  const categoryHsCode =
+    categories.find((c) => c.id === categoryId)?.hsCode ??
+    (categoryId === product.category.id ? product.category.hsCode : null);
+  const exportGaps = missingExportData({
+    internationalShipping,
+    hsCode,
+    categoryHsCode,
+    weight,
+    lengthCm,
+    widthCm,
+    heightCm,
+  });
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -207,6 +225,8 @@ export function EditProductDialog({ product, open, onClose, isAdmin = false }: P
               ...(widthCm ? { widthCm: parseFloat(widthCm) } : {}),
               ...(heightCm ? { heightCm: parseFloat(heightCm) } : {}),
               ...(hsCode.trim() ? { hsCode: hsCode.trim() } : {}),
+              ...(weight ? { weight: parseFloat(weight) } : {}),
+              internationalShipping,
             }
           : {}),
       });
@@ -473,18 +493,58 @@ export function EditProductDialog({ product, open, onClose, isAdmin = false }: P
                 </div>
               ))}
             </div>
-            <div>
-              <label className="block text-sm font-medium text-text-secondary" htmlFor="ep-hs">
-                HS code <span className="text-xs text-medium-gray">(customs tariff, optional)</span>
-              </label>
-              <Input
-                id="ep-hs"
-                value={hsCode}
-                onChange={(e) => setHsCode(e.target.value)}
-                className="mt-1"
-                placeholder="e.g. 4602.19"
-              />
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-sm font-medium text-text-secondary" htmlFor="ep-weight">
+                  Weight (kg)
+                </label>
+                <Input
+                  id="ep-weight"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  value={weight}
+                  onChange={(e) => setWeight(e.target.value)}
+                  className="mt-1"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-text-secondary" htmlFor="ep-hs">
+                  HS code <span className="text-xs text-medium-gray">(overrides the category&apos;s)</span>
+                </label>
+                <Input
+                  id="ep-hs"
+                  value={hsCode}
+                  onChange={(e) => setHsCode(e.target.value)}
+                  className="mt-1"
+                  placeholder={categoryHsCode ?? 'e.g. 4602.19'}
+                />
+              </div>
             </div>
+            <label className="flex items-center gap-2 text-sm text-text-secondary">
+              <input
+                type="checkbox"
+                checked={internationalShipping}
+                onChange={(e) => setInternationalShipping(e.target.checked)}
+                className="h-4 w-4 accent-hunter-green"
+              />
+              Allow international shipping
+              <span className="text-xs text-medium-gray">
+                (switch off for timber, horn, leather or other restricted materials)
+              </span>
+            </label>
+            <p
+              role="status"
+              className={
+                exportGaps.length === 0
+                  ? 'rounded-lg bg-hunter-green/10 px-3 py-2 text-xs font-medium text-hunter-green'
+                  : 'rounded-lg bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-300'
+              }
+            >
+              {exportGaps.length === 0
+                ? 'Ready for international shipping'
+                : `Not ready for international shipping. Missing: ${exportGaps.join(', ')}`}
+            </p>
           </fieldset>
         )}
 
